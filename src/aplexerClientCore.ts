@@ -15,7 +15,12 @@
  */
 
 import type { SessionSummary } from './types';
-import type { AplexerSessionRecord, AplexerSortKey, AplexerWarning } from './aplexer';
+import type {
+  AplexerKillSurvivor,
+  AplexerSessionRecord,
+  AplexerSortKey,
+  AplexerWarning,
+} from './aplexer';
 import { APLEXER_LIST_SORT } from './aplexer';
 import { windowsWorkspaceForm } from './windowsPaths';
 import {
@@ -37,6 +42,7 @@ import {
   aplexerRecordToSummary,
   byOldestCreated,
   parseAplexerEngineIds,
+  parseAplexerKillSurvivors,
   parseAplexerSnapshot,
   parseAplexerWarnings,
   parseSingleAplexerRecord,
@@ -76,6 +82,13 @@ export interface AplexerKillOutcome {
   /** True when the session was already gone — the ordinary stale-list race. */
   notFound: boolean;
   error: string | null;
+  /**
+   * Other-user processes the host's kill could not signal (a sudo-exec'd
+   * daemon adopted into the session's tree). The kill is still a success —
+   * the session is gone — and this names what survived it. Empty on hosts
+   * whose `a kill` predates the survivors field.
+   */
+  survivors: AplexerKillSurvivor[];
 }
 
 /** Outcome of {@link AplexerCore.renameSession}. Never thrown. */
@@ -264,23 +277,35 @@ export class AplexerCore {
 
   /**
    * Kill the session [id]. `notFound` is the ordinary stale-list race, not
-   * an error worth alarming over — the caller reports "already gone".
+   * an error worth alarming over — the caller reports "already gone". A
+   * successful kill can still carry survivors — foreign processes the
+   * host's teardown could not signal — which ride the outcome for the
+   * caller to surface; an old host prints no survivors field and reads as
+   * the ordinary contained kill.
    */
   async killSession(id: string): Promise<AplexerKillOutcome> {
     let res;
     try {
       res = await this.transport.exec(pathAwareCommand(aplexerKillCommand(id)));
     } catch (e) {
-      return { ok: false, notFound: false, error: String(e).slice(0, 300) };
+      return { ok: false, notFound: false, error: String(e).slice(0, 300), survivors: [] };
     }
-    if (res.exitCode === 0) return { ok: true, notFound: false, error: null };
+    if (res.exitCode === 0) {
+      return {
+        ok: true,
+        notFound: false,
+        error: null,
+        survivors: parseAplexerKillSurvivors(res.stdout),
+      };
+    }
     if (isAplexerNotFound(res.exitCode, res.stderr)) {
-      return { ok: false, notFound: true, error: `"${id}" is not running on this host any more.` };
+      return { ok: false, notFound: true, error: `"${id}" is not running on this host any more.`, survivors: [] };
     }
     return {
       ok: false,
       notFound: false,
       error: res.stderr.trim() || res.stdout.trim() || `a kill exited ${res.exitCode}`,
+      survivors: [],
     };
   }
 

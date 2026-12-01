@@ -17,6 +17,8 @@ describe('@pocketshell/core index', () => {
       'APLEXER_LIST_SORT',
       'parseAplexerSnapshot',
       'parseAplexerWarnings',
+      'parseAplexerKillSurvivors',
+      'killSurvivorSentence',
       'parseAplexerEngineIds',
       'parseSingleAplexerRecord',
       'AplexerCore',

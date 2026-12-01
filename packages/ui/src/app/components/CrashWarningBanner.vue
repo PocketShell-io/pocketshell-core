@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// CrashWarningBanner: the session panel's unacknowledged crash/OOM warnings,
-// one row per warning above the session tree.
+// CrashWarningBanner: the session panel's unacknowledged host-side session
+// warnings (crash, OOM kill, foreign-process survivors), one row per warning
+// above the session tree.
 //
-// A crash warning outlives its session: aplexer keeps it host-side until
+// A warning outlives its session: aplexer keeps it host-side until
 // `a ack` retires it, and by then the snapshot row is often gone already —
 // pruned, or the worker died so hard the panel's own parse drops it — which
 // is exactly why the strip reads the standalone `a warnings --json`
@@ -18,6 +19,7 @@ import AppIcon from '@ui/components/AppIcon.vue';
 import { useConnectionStore } from '../stores/connection';
 import { useWarningsStore } from '../stores/warnings';
 import { aplexerSelector } from '@pocketshell/core';
+import type { AplexerWarning } from '@pocketshell/core';
 import { fmtRelative } from '../sessionTreeText';
 
 defineProps<{ now: number }>();
@@ -37,6 +39,24 @@ async function ackOne(session: string): Promise<void> {
 async function ackAll(): Promise<void> {
   if (connection.connectionId) await warnings.ack(connection.connectionId);
 }
+
+/**
+ * One label per host-side warning kind. `foreign_processes` is not a death
+ * at all — a session closed around another user's processes — so it reads
+ * "foreign", and its no-detail fallback speaks the same shape of sentence
+ * the host's own detail would.
+ */
+const KIND_LABELS: Record<AplexerWarning['kind'], string> = {
+  oom: 'OOM',
+  crash: 'crash',
+  foreign_processes: 'foreign',
+};
+
+const KIND_FALLBACKS: Record<AplexerWarning['kind'], string> = {
+  oom: 'killed by the kernel OOM killer',
+  crash: 'died without recording an exit',
+  foreign_processes: 'other-user processes survived this session’s close',
+};
 </script>
 
 <template>
@@ -46,7 +66,7 @@ async function ackAll(): Promise<void> {
     role="alert"
   >
     <div v-if="warnings.warnings.length > 1" class="head">
-      <span class="count">{{ warnings.warnings.length }} crashed sessions</span>
+      <span class="count">{{ warnings.warnings.length }} session warnings</span>
       <button class="ack-all" title="Acknowledge every warning (a ack)" @click="ackAll">
         <AppIcon name="check" :size="12" />
         Acknowledge all
@@ -54,7 +74,7 @@ async function ackAll(): Promise<void> {
     </div>
     <p v-for="w in warnings.warnings" :key="w.session" class="row">
       <span class="line1">
-        <span class="kind">{{ w.kind === 'oom' ? 'OOM' : 'crash' }}</span>
+        <span class="kind">{{ KIND_LABELS[w.kind] }}</span>
         <span class="sel" :title="aplexerSelector(w.workspace, w.tag)">
           {{ workspaceTail(w.workspace) }}:{{ w.tag }}
         </span>
@@ -63,10 +83,7 @@ async function ackAll(): Promise<void> {
           <AppIcon name="check" :size="12" />
         </button>
       </span>
-      <span class="detail" :title="w.detail">{{
-        w.detail ||
-          (w.kind === 'oom' ? 'killed by the kernel OOM killer' : 'died without recording an exit')
-      }}</span>
+      <span class="detail" :title="w.detail">{{ w.detail || KIND_FALLBACKS[w.kind] }}</span>
     </p>
     <p v-if="warnings.ackError" class="ack-error">{{ warnings.ackError }}</p>
   </div>

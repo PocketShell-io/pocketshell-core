@@ -12,7 +12,7 @@
  */
 
 import type { SessionAgentKind, SessionSummary } from './types';
-import type { AplexerSessionRecord, AplexerWarning } from './aplexer';
+import type { AplexerKillSurvivor, AplexerSessionRecord, AplexerWarning } from './aplexer';
 import { normaliseWindowsPath } from './sessionGrouping';
 
 /**
@@ -167,7 +167,7 @@ export function parseAplexerWarnings(stdout: string): AplexerWarning[] {
     const kind = doc['kind'];
     if (typeof session !== 'string' || session.length === 0) continue;
     if (typeof tag !== 'string' || tag.length === 0) continue;
-    if (kind !== 'oom' && kind !== 'crash') continue;
+    if (kind !== 'oom' && kind !== 'crash' && kind !== 'foreign_processes') continue;
     const createdMs = doc['created_at_ms'];
     if (typeof createdMs !== 'number' || !Number.isFinite(createdMs)) continue;
     const workspace = doc['workspace'];
@@ -181,6 +181,43 @@ export function parseAplexerWarnings(stdout: string): AplexerWarning[] {
       ...(typeof workspace === 'string' ? { workspace } : { workspace: '' }),
       ...(typeof engine === 'string' ? { engine } : { engine: '' }),
       ...(typeof detail === 'string' ? { detail } : { detail: '' }),
+    });
+  }
+  return out;
+}
+
+/**
+ * Parse `a kill --json`'s `survivors`: the foreign processes the host's
+ * teardown could not signal. Unknown/truncated output -> [].
+ *
+ * Lenient by design, in both directions: an old host prints no `survivors`
+ * field and reads as the ordinary contained kill, and a row that fails
+ * validation is dropped individually — the survivor report is a caution
+ * appended to a SUCCESSFUL kill, so no shape of bad output may turn it into
+ * a failure.
+ */
+export function parseAplexerKillSurvivors(stdout: string): AplexerKillSurvivor[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout.trim());
+  } catch {
+    return [];
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return [];
+  const raw = (parsed as Record<string, unknown>)['survivors'];
+  if (!Array.isArray(raw)) return [];
+  const out: AplexerKillSurvivor[] = [];
+  for (const row of raw) {
+    if (row === null || typeof row !== 'object' || Array.isArray(row)) continue;
+    const doc = row as Record<string, unknown>;
+    const pid = doc['pid'];
+    if (typeof pid !== 'number' || !Number.isFinite(pid)) continue;
+    const uid = doc['uid'];
+    const command = doc['command'];
+    out.push({
+      pid,
+      ...(typeof uid === 'number' && Number.isFinite(uid) ? { uid } : { uid: null }),
+      ...(typeof command === 'string' && command.length > 0 ? { command } : { command: null }),
     });
   }
   return out;

@@ -8,6 +8,7 @@
  * the same shapes over its browser transport.
  */
 import type { ForwardSpec } from './types';
+import type { AplexerKillSurvivor } from './aplexer';
 
 // ---- from src/main/sftp/SftpService.ts ----
 
@@ -159,6 +160,14 @@ export interface KillSessionResult {
   ok: boolean;
   error: string | null;
   code: KillSessionFailure | null;
+  /**
+   * Other-user processes an aplexer kill could not signal (a sudo-exec'd
+   * daemon adopted into the session's tree). The kill is still a success —
+   * the session is gone — and this names what survived it; `[]` for tmux
+   * and native-host kills, which have no survivor concept, and on hosts
+   * whose `a kill` predates the survivors field.
+   */
+  survivors: AplexerKillSurvivor[];
 }
 
 // ---- from src/main/projects/ProjectsService.ts ----

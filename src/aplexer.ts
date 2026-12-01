@@ -75,7 +75,7 @@ export interface AplexerSessionRecord {
 }
 
 /**
- * One element of `a warnings --json`: an unacknowledged crash/OOM warning.
+ * One element of `a warnings --json`: an unacknowledged session warning.
  *
  * Warnings outlive their session — the store is ack-gated host-side, so a
  * pruned or OOM-killed session's warning still lists (that is the point of
@@ -84,20 +84,54 @@ export interface AplexerSessionRecord {
  * is `a ack <session uuid>` / `a ack` (everything), also durable.
  */
 export interface AplexerWarning {
-  /** The session the crash belongs to (UUID) — the ack selector. */
+  /** The session the warning belongs to (UUID) — the ack selector. */
   session: string;
-  /** Canonical workspace path of the session that died. */
+  /** Canonical workspace path of the session. */
   workspace: string;
   /** The tag it ran under. */
   tag: string;
-  /** Declared engine at death (`shell`, `claude`, …). */
+  /** Declared engine (`shell`, `claude`, …). */
   engine: string;
-  /** How it died: kernel OOM kill, or a death with no recorded exit. */
-  kind: 'oom' | 'crash';
+  /**
+   * How it ended. `oom` — killed by the kernel OOM killer; `crash` — died
+   * with no recorded exit; `foreign_processes` — the session closed around
+   * other-user processes it could not signal (a sudo-exec'd daemon adopted
+   * into its tree): the session is gone, those processes are not.
+   */
+  kind: 'oom' | 'crash' | 'foreign_processes';
   /** The host's one-sentence human explanation. */
   detail: string;
-  /** Epoch ms of the earliest observation of the crash. */
+  /** Epoch ms of the earliest observation. */
   created_at_ms: number;
+}
+
+/**
+ * One process a session's kill could not signal (`a kill --json`'s
+ * `survivors` rows): another user's daemon adopted into the session's tree.
+ * The kill succeeded — the session is gone — and this names what survived
+ * it well enough to kill by hand.
+ */
+export interface AplexerKillSurvivor {
+  pid: number;
+  uid: number | null;
+  command: string | null;
+}
+
+/**
+ * The one-sentence survivor report for a stop flow: `null` when the kill
+ * was fully contained, so callers can treat "something to say" and
+ * "success" independently.
+ */
+export function killSurvivorSentence(survivors: AplexerKillSurvivor[]): string | null {
+  if (survivors.length === 0) return null;
+  const named = survivors
+    .map((s) => (s.command ? `pid ${s.pid} (${s.command})` : `pid ${s.pid}`))
+    .join(', ');
+  const plural = survivors.length === 1 ? 'process is' : 'processes are';
+  return (
+    `Stopped, but ${survivors.length} process(es) owned by another user ${plural} still running ` +
+    `and could not be signalled: ${named}.`
+  );
 }
 
 /** A session is attachable only while its worker is alive and its phase is not terminal. */
