@@ -45,6 +45,9 @@ type PaneInternals = {
   shellGone: boolean;
   shellAttachedAt: number | null;
   rejoinStreak: number;
+  attachedOwner: string | null;
+  attachedGeneration: number;
+  targetGeneration: number;
   open: (quietFailure?: boolean) => Promise<void>;
   rejoinAfterClientExit: (id: ShellId) => void;
   bindShellStream: () => void;
@@ -74,12 +77,16 @@ function listed(patch: Partial<SessionSummary> = {}): SessionSummary {
 /** What the shared connection store says about this pane's link; tests flip it. */
 let linkUp = true;
 
-function makePane(backend: 'aplexer' | 'tmux' | undefined) {
+function makePane(
+  backend: 'aplexer' | 'tmux' | undefined,
+  opts?: { targetSession?: { value: string } },
+) {
   const pane = new TerminalPane({
     shells: { register: vi.fn(), unregister: vi.fn() },
     getConnectionId: () => 'conn-1' as ConnectionId,
     getCommand: () => undefined,
-    getTargetSession: () => (backend === 'aplexer' ? 'aplexer-session' : ''),
+    getTargetSession: () =>
+      opts?.targetSession ? opts.targetSession.value : backend === 'aplexer' ? 'aplexer-session' : '',
     getRegistryKey: () => 'ws::tag',
     getBackend: () => backend,
     getWorkspace: () => (backend === 'aplexer' ? WORKSPACE : null),
@@ -124,6 +131,51 @@ describe('the aplexer client-exit re-join', () => {
     expect(writes).toEqual([REATTACHED]);
     expect(internals.shellGone).toBe(false);
     expect(internals.shellAttachedAt).not.toBeNull();
+  });
+
+  // The aplexer rename tears its attach viewer down, and the one-tick adopt
+  // has already rewritten the target's name when the exit arrives: the owner
+  // string computed at attach time no longer compares equal, but NO open()
+  // has run — same generation. That shape is a rename under the pane, not a
+  // pane that moved, and it must re-join like any other client death; the
+  // owner-only guard was what turned a rename into a permanent black pane
+  // (diagnosed 2026-12-01 from the desktop log: re-keyed record, dead PTY,
+  // 41 s of silent black until the next tab switch).
+  it('re-joins a rename that moved the label under the pane (stale owner, same generation)', async () => {
+    const name = { value: 'main' };
+    const { internals, writes } = makePane('aplexer', { targetSession: name });
+    internals.shellId = 'shell-1' as ShellId;
+    internals.shellAttachedAt = Date.now();
+    internals.attachedGeneration = 0;
+    internals.targetGeneration = 0;
+    // The owner the attach was confirmed under, with the OLD name in it —
+    // the same JSON shape targetOwner computes, one rename ago.
+    internals.attachedOwner = JSON.stringify(
+      [0, 'shell-1', 'conn-1', 'ws::tag', 'aplexer', 'main', WORKSPACE, SESSION_ID],
+    );
+    name.value = 'dev'; // adoptRenamedSession's one-tick rewrite
+    internals.open = vi.fn(async () => {
+      internals.shellId = 'shell-2' as ShellId;
+    });
+    internals.rejoinAfterClientExit('shell-1' as ShellId);
+    await settle();
+    expect(api.helper.sessionsList).toHaveBeenCalled(); // the verdict still ran
+    expect(api.shell.close).toHaveBeenCalledWith('shell-1');
+    expect(internals.open).toHaveBeenCalledWith(true);
+    expect(writes).toEqual([REATTACHED]);
+  });
+
+  it('still declines when an open() has genuinely moved the pane since the attach', async () => {
+    const { internals, writes } = makePane('aplexer');
+    internals.shellId = 'shell-1' as ShellId;
+    internals.attachedGeneration = 0;
+    internals.targetGeneration = 1; // a newer join was queued: the pane moved on
+    internals.attachedOwner = 'owner the attach was confirmed under';
+    internals.rejoinAfterClientExit('shell-1' as ShellId);
+    await settle();
+    expect(writes).toEqual([]);
+    expect(api.helper.sessionsList).not.toHaveBeenCalled();
+    expect(api.shell.close).not.toHaveBeenCalled();
   });
 
   it('prints the ordinary [process exited] when nothing is left to attach to', async () => {

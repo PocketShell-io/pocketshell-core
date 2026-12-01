@@ -346,6 +346,19 @@ export class TerminalPane {
   // prefix and its plain d to this exact attached target. No exit-code inference.
   private targetGeneration = 0;
   private attachedOwner: string | null = null;
+  /**
+   * The targetGeneration the current `attachedOwner` was confirmed under, or
+   * -1 when the last join was superseded before it could attach.
+   *
+   * The owner string alone cannot tell "the pane moved to another target"
+   * from "the target's LABEL moved under the pane" — a rename rewrites
+   * `targetSession` in one tick without an open(), so the owner computed at
+   * attach time no longer compares equal to the current one even though the
+   * pane never left its session. Only a generation bump (an open() queued
+   * after the attach's showTarget began) means the pane genuinely moved, and
+   * that is the case the client-exit rejoin must decline.
+   */
+  private attachedGeneration = -1;
   private inputPrefix: { owner: string; acknowledgement: Promise<boolean> } | null = null;
   private pendingDetach: DetachAcknowledgement | null = null;
   private static readonly DETACH_ACK_TIMEOUT_MS = 2_000;
@@ -568,6 +581,7 @@ export class TerminalPane {
     }
 
     this.attachedOwner = targetStillCurrent ? this.targetOwner() : '';
+    this.attachedGeneration = targetStillCurrent ? requestGeneration : -1;
 
     // Publish it before the first byte can be typed at it. Under the
     // workspace-qualified registry key, so same-named aplexer tags in different
@@ -870,7 +884,25 @@ export class TerminalPane {
    */
   private rejoinAfterClientExit(id: ShellId): void {
     const owner = this.targetOwner();
-    if (this.attachedOwner !== null && this.attachedOwner !== owner) return;
+    // Decline only when the pane has genuinely MOVED since this shell
+    // attached — an open() queued behind the attach's showTarget, which is
+    // what a generation mismatch means. A same-generation owner mismatch is
+    // the other shape: a rename, whose one-tick adopt rewrote the target's
+    // name without any open(). Declining there left a renamed pane stranded
+    // on the dead client forever — the aplexer rename tears its attach
+    // viewer down, and this handler was the only code awake to notice, so
+    // the pane sat black until the user switched tabs away and back. The
+    // session IS the pane's current session (the client follows it by
+    // UUID), so the probe below reads the CURRENT target and the re-join
+    // lands on the renamed session: the same self-repair a non-rename
+    // client death gets.
+    if (
+      this.attachedOwner !== null &&
+      this.attachedOwner !== owner &&
+      this.attachedGeneration !== this.targetGeneration
+    ) {
+      return;
+    }
     const stillCurrent = (): boolean => id === this.shellId && this.term !== null &&
       owner === this.targetOwner();
     if (
