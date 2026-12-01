@@ -911,8 +911,20 @@ watch(
     term.options.theme = terminalTheme(settings.theme);
   },
 );
+// The join target moved: re-point. Two shapes reach this watcher, and both
+// must open. A session SWITCH moves [sessionKey] — the caller's contract on
+// the prop. A RENAME usually does not: an aplexer row's identity is its
+// immutable UUID (sessionIdentity.ts), so adoptRenamedSession's one-tick
+// rewrite moves `sessionName` while the key — and every pane match — stays
+// exactly where it was. Watching only the key made a rename the one target
+// change no watcher saw: the pane sat on its client through the rename, and
+// when the far end tore that viewer down (the aplexer rename does) nothing
+// was awake to re-join — a black pane until the next tab switch. The name is
+// watched beside the key so a rename re-points like any other target move;
+// against a live pool record that is a free same-PTY re-point, and against a
+// dead one it is the fresh join that repaints on its own.
 watch(
-  () => props.sessionKey,
+  () => [props.sessionKey, targetSession.value],
   () => {
     void pane.open();
   },

@@ -119,17 +119,20 @@ export function useSessionRename(deps: SessionRenameDeps): {
    * Move everything the desktop keeps under the session's old name to the new
    * one, in ONE synchronous tick.
    *
-   * The pieces are moved together rather than left to the next
-   * `sessions.refresh` because the pieces that make a rename feel like a
-   * relabel — the tab bar, the mounted pane, the composer draft — are all
-   * keyed on the name, and a refresh is seconds of the old name on screen
-   * followed by a pane the v-for no longer recognises, which it tears down and
-   * re-joins. Done in one tick instead, the flush after this function returns
-   * sees a fully consistent world: the pane record and the row agree on the
-   * new name, the v-for key never changed, and the TerminalView's own
-   * `sessionKey` watcher does the only thing left — re-point at the new name,
-   * which the pool answers with the PTY it already holds. That is the whole
-   * "a rename is just a label" trick.
+ * The pieces are moved together rather than left to the next
+ * `sessions.refresh` because the pieces that make a rename feel like a
+ * relabel — the tab bar, the mounted pane, the composer draft — are all
+ * keyed on the name, and a refresh is seconds of the old name on screen
+ * followed by a pane the v-for no longer recognises, which it tears down and
+ * re-joins. Done in one tick instead, the flush after this function returns
+ * sees a fully consistent world: the pane record and the row agree on the
+ * new name, the v-for key never changed, and the TerminalView's own
+ * target watcher does the only thing left — re-point at the new name, which
+ * the pool answers with the PTY it already holds. The key alone cannot be
+ * that watcher: an aplexer identity is the row's immutable UUID, so a
+ * rename moves `sessionName` under a key that never changes (TerminalView
+ * watches both for exactly this reason). That is the whole
+ * "a rename is just a label" trick.
    *
    * Selection follows only when it pointed HERE. The double-click gesture has
    * already selected the tab before the field opens, so the common rename keeps
@@ -168,8 +171,8 @@ export function useSessionRename(deps: SessionRenameDeps): {
     // painted twice, side by side.
     deps.openPanes.value = deps.openPanes.value.filter((p) => p.identity !== toIdentity);
     // The mounted pane keeps its instance — its v-for key is the record id, not
-    // the name — and its TerminalView re-points itself off the session-key prop
-    // change, which the identity rewrite below is.
+    // the name — and its TerminalView re-points itself off the target change,
+    // which the session and identity rewrite below is.
     const pane = deps.openPanes.value.find((p) => p.identity === fromIdentity);
     if (pane) {
       pane.session = to;
