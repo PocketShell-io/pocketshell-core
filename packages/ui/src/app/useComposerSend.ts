@@ -22,6 +22,8 @@ export interface ComposerSendDeps {
   props: ComposerSendProps;
   /** Hand the keyboard to the terminal after a delivered, closed send. */
   focusTerminal: () => void;
+  /** On compact (phone) layouts, a delivered Send collapses the sheet so terminal output is visible. */
+  compact?: ComputedRef<boolean>;
 }
 
 /**
@@ -73,6 +75,7 @@ export function useComposerSend(deps: ComposerSendDeps): {
     // answer says so. Null from a bare or probe-less pane: deliver as always.
     const probeScroll = deps.shells.pagerProbeFor(sessionKey.value) ?? undefined;
 
+    const closeAfterSend = options.enter && (settings.closeComposerOnSend || (deps.compact?.value ?? false));
     const delivered = await composer.send(
       k,
       async (payload) => {
@@ -89,7 +92,7 @@ export function useComposerSend(deps: ComposerSendDeps): {
           submit: options.enter,
         });
       },
-      { closeOnDelivery: options.enter && settings.closeComposerOnSend },
+      { closeOnDelivery: closeAfterSend },
     );
     // The store has already closed it on a delivered send when the setting is on;
     // all that is left here is where the keyboard goes. Sent and shut means the
@@ -97,7 +100,7 @@ export function useComposerSend(deps: ComposerSendDeps): {
     // A failed send leaves the card up with its banner, so the caret goes back to
     // the draft the user still has to deal with.
     if (options.focus === false) return delivered;
-    if (delivered && options.enter && settings.closeComposerOnSend) deps.focusTerminal();
+    if (delivered && closeAfterSend) deps.focusTerminal();
     else focusDraft();
     return delivered;
   }

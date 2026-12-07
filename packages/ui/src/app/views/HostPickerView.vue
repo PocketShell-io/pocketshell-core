@@ -1379,4 +1379,27 @@ code {
   font-family: var(--font-mono);
   font-size: 0.9em;
 }
+@media (max-width: 640px) {
+  .picker {
+    padding: var(--sp-3) var(--sp-4);
+  }
+  header {
+    align-items: center;
+    padding-bottom: var(--sp-2);
+    margin-bottom: var(--sp-3);
+  }
+  h1 {
+    font-size: var(--fs-400);
+  }
+  .group-label {
+    margin: var(--sp-3) 0 var(--sp-1);
+    font-size: var(--fs-100);
+  }
+  .host-name {
+    font-size: 14px;
+  }
+  .error {
+    max-width: calc(100vw - 2 * var(--sp-4));
+  }
+}
 </style>

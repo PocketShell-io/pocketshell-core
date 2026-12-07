@@ -261,10 +261,14 @@ export const useComposerStore = defineStore('composer', () => {
     }
   }
 
-  /** Defaults to `docked`: the composer is the app's primary surface. */
+  /** Defaults to `docked` on wide screens, `hidden` on compact phones so terminal output is primary on arrival. */
   function loadLayout(): PersistedLayout {
+    const compactDefault =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(max-width: 640px)').matches;
     const fallback: PersistedLayout = {
-      mode: 'docked',
+      mode: compactDefault ? 'hidden' : 'docked',
       lastOpenMode: 'docked',
       geometry: defaultGeometry(),
     };

@@ -215,4 +215,16 @@ const emit = defineEmits<{
   position: relative;
   z-index: 3;
 }
+@media (max-width: 640px) {
+  .controls {
+    padding: 6px var(--sp-3);
+  }
+  .kbd-hint {
+    display: none;
+  }
+  .tool {
+    width: 36px;
+    height: 36px;
+  }
+}
 </style>

@@ -168,8 +168,9 @@ function includeParked(remotePath: string): void {
  * the whole pane redraw. The keyboard stays as the user left it.
  */
 const layoutClass = useLayoutClass();
+const compact = computed(() => layoutClass.value === 'compact');
 const focusTerminal = (): void => {
-  if (layoutClass.value !== 'compact') emit('focus-terminal');
+  if (!compact.value) emit('focus-terminal');
 };
 
 /**
@@ -182,6 +183,7 @@ const send = useComposerSend({
   draft: { key: draft.key, sessionKey: draft.sessionKey, state: draft.state, focusDraft: draft.focusDraft },
   props,
   focusTerminal,
+  compact,
 });
 const { canSend, discardArmed, onDiscardClick, onSend, onSubmit } = send;
 
@@ -262,7 +264,7 @@ const {
   beginDrag,
   onHeaderDown,
   onHeaderDoubleClick,
-} = useComposerGeometry({ rootEl, composer, mode: draft.mode, toggleExpanded });
+} = useComposerGeometry({ rootEl, composer, mode: draft.mode, toggleExpanded, compact });
 
 /**
  * The draw-or-annotate overlay is components/DoodleSheet.vue. The toolbar's
@@ -376,18 +378,20 @@ defineExpose({
     @dragleave="onDragLeave"
     @drop="onDrop"
   >
-    <div v-if="mode !== 'hidden'" :class="['composer', mode]" :style="rootStyle">
-      <!-- Every edge and corner is a resize grip. The top one keeps the sash's
-           look and its double-click, so that affordance is where it always was. -->
-      <div
-        v-for="edge in RESIZE_EDGES"
-        :key="edge"
-        :class="['grip', `grip-${edge}`, { sash: edge === 'n' }]"
-        :title="edge === 'n' ? 'Drag to resize · double-click to maximize' : undefined"
-        aria-hidden="true"
-        @mousedown="beginDrag($event, { kind: 'resize', edge })"
-        @dblclick="edge === 'n' && toggleExpanded()"
-      ></div>
+    <div v-if="mode !== 'hidden'" :class="['composer', mode, { compact }]" :style="rootStyle">
+      <!-- Every edge and corner is a resize grip on desktop/medium windows.
+           Compact phones use half/full bottom-sheet detents instead. -->
+      <template v-if="!compact">
+        <div
+          v-for="edge in RESIZE_EDGES"
+          :key="edge"
+          :class="['grip', `grip-${edge}`, { sash: edge === 'n' }]"
+          :title="edge === 'n' ? 'Drag to resize · double-click to maximize' : undefined"
+          aria-hidden="true"
+          @mousedown="beginDrag($event, { kind: 'resize', edge })"
+          @dblclick="edge === 'n' && toggleExpanded()"
+        ></div>
+      </template>
 
       <!-- Panel toolbar, and the card's title bar: press it to move the card.
            Maximize/restore, then close, in that order — the conventional
@@ -557,6 +561,7 @@ defineExpose({
       :context="extensionContext"
     />
     <button
+      v-show="!compact || mode === 'hidden'"
       ref="railEl"
       :class="['rail', { unsent: toggle.unsent }]"
       type="button"
@@ -687,6 +692,8 @@ defineExpose({
   justify-content: center;
   width: var(--control-h);
   height: var(--control-h);
+  min-width: var(--hit-min);
+  min-height: var(--hit-min);
   padding: 0;
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
@@ -907,12 +914,13 @@ defineExpose({
   padding: var(--sp-2) var(--sp-3);
 }
 .draft {
+  box-sizing: border-box;
   flex: 1 1 auto;
   width: 100%;
   /* Two lines is the floor. Below that the caret line gets clipped in half —
      see the 150px capture this replaced. Past the floor .panel-body scrolls
      instead, so the toolbar and the Send row never move. */
-  min-height: 46px;
+  min-height: 48px;
   resize: none;
   overflow-y: auto;
   padding: var(--sp-2) var(--sp-3);
@@ -1050,5 +1058,33 @@ defineExpose({
   border-top: 1px solid var(--border-soft);
   color: var(--warning);
   font-size: var(--fs-200);
+}
+.composer.compact {
+  left: 0;
+  border-left: none;
+  border-right: none;
+  border-bottom: none;
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+}
+.composer.compact .panel-header {
+  height: 40px;
+  cursor: default;
+  padding: 0 var(--sp-1) 0 var(--sp-3);
+}
+.composer.compact .panel-title {
+  color: var(--fg-secondary);
+}
+.composer.compact .panel-action {
+  min-width: 44px;
+  min-height: 40px;
+}
+.composer.compact .draft-wrap {
+  box-sizing: border-box;
+  padding: var(--sp-1) var(--sp-3);
+  min-height: calc(48px + 2 * var(--sp-1));
+}
+.composer.compact .composer-accessory,
+.composer.compact .composer-input-sources {
+  padding: var(--sp-1) var(--sp-3) 0;
 }
 </style>

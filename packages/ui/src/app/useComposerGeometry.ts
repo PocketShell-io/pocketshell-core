@@ -17,6 +17,8 @@ export interface ComposerGeometryDeps {
   mode: ComputedRef<ComposerMode>;
   /** Maximize/restore — the same toggle the header button and the chord call. */
   toggleExpanded: () => void;
+  /** Compact (phone) layouts render a full-width bottom sheet with half/full detents instead of a floating card. */
+  compact?: ComputedRef<boolean>;
 }
 
 /** What a press on the card intends to do with the drag that follows. */
@@ -77,11 +79,12 @@ export function useComposerGeometry(deps: ComposerGeometryDeps): {
     const el = deps.rootEl.value;
     if (!el) return;
     const root = el.getBoundingClientRect();
-    const rail = railEl.value?.getBoundingClientRect();
+    const isCompact = deps.compact?.value ?? false;
+    const rail = !isCompact ? railEl.value?.getBoundingClientRect() : undefined;
     paneBox.value = {
       width: el.clientWidth,
       height: el.clientHeight,
-      ...(rail
+      ...(rail && rail.width > 0 && rail.height > 0
         ? { keepOut: { width: root.right - rail.left, height: root.bottom - rail.top } }
         : {}),
     };
@@ -151,6 +154,7 @@ export function useComposerGeometry(deps: ComposerGeometryDeps): {
    * are the two things in this strip that are not the handle.
    */
   function onHeaderDown(e: MouseEvent): void {
+    if (deps.compact?.value) return;
     if ((e.target as HTMLElement).closest('button')) return;
     beginDrag(e, { kind: 'move' });
   }
@@ -167,6 +171,19 @@ export function useComposerGeometry(deps: ComposerGeometryDeps): {
    * that stays put rather than the same box collapsed.
    */
   const rootStyle = computed(() => {
+    if (deps.compact?.value) {
+      const paneH = paneBox.value?.height ?? 360;
+      const sheetH =
+        mode.value === 'expanded'
+          ? Math.min(paneH, Math.max(176, Math.round(paneH * 0.88)))
+          : Math.min(paneH, Math.max(176, Math.min(220, Math.round(paneH * 0.54))));
+      return {
+        right: '0px',
+        bottom: '0px',
+        width: '100%',
+        height: `${sheetH}px`,
+      };
+    }
     const g = card.value;
     return {
       right: `${g.right}px`,

@@ -67,7 +67,7 @@ function boxOf(e: MouseEvent): [Box, HTMLElement] {
   border: none;
   color: var(--fg);
   font-family: var(--font-ui);
-  font-size: var(--fs-400);
+  font-size: 14px;
   font-weight: var(--fw-semibold);
   text-align: left;
   cursor: pointer;
