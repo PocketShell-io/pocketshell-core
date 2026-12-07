@@ -516,4 +516,45 @@ code {
   font-family: var(--font-mono);
   font-size: 0.9em;
 }
+@media (max-width: 640px) {
+  .usage {
+    padding: var(--sp-3) var(--sp-4);
+  }
+  h2 {
+    font-size: var(--fs-400);
+  }
+  .th,
+  .head-rule {
+    display: none;
+  }
+  .usage-table {
+    grid-template-columns: 64px minmax(0, 1fr) auto;
+    column-gap: var(--sp-2);
+    row-gap: 2px;
+  }
+  .provider-cell {
+    grid-column: 1 / -1;
+    min-height: 36px;
+    padding-top: var(--sp-1);
+  }
+  .provider {
+    font-size: 14px;
+  }
+  .window {
+    grid-column: 1;
+    min-height: 32px;
+  }
+  .remaining {
+    grid-column: 2;
+    min-height: 32px;
+    gap: var(--sp-2);
+  }
+  .resets {
+    grid-column: 3;
+    min-height: 32px;
+  }
+  .note {
+    grid-column: 1 / -1;
+  }
+}
 </style>

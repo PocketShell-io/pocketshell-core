@@ -1067,4 +1067,9 @@ const filesRef = ref<{ focus?: () => void } | null>(null);
   z-index: 5;
   pointer-events: none;
 }
+@media (max-width: 640px) {
+  .folder-workspace {
+    --composer-inset: 0px;
+  }
+}
 </style>

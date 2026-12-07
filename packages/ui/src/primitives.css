@@ -116,6 +116,17 @@
   }
 }
 
+/* Prevent accidental mobile text-selection popups over interactive app chrome. */
+@media (max-width: 640px) {
+  button,
+  [role='tab'],
+  [role='toolbar'] {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
 /* One global reduced-motion guard, covering .spin, the overlay entrance, the
    host-picker pulse and every hover transition. Components no longer carry
    their own @media blocks. */
