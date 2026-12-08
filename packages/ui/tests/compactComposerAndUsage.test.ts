@@ -159,13 +159,17 @@ describe('compact mobile prompt composer and decluttered chrome', () => {
     }
   });
 
-  it('hides desktop keyboard hints on compact composer and makes UsageView single-column under 640px', () => {
+  it('hides desktop keyboard hints on compact composer and makes UsageView compact from its own (container) width', () => {
     const srcDir = join(__dirname, '../src');
     const controlsCss = readFileSync(join(srcDir, 'components/ComposerControls.vue'), 'utf8');
     expect(controlsCss).toMatch(/@media\s*\(max-width:\s*640px\)[\s\S]*?\.kbd-hint\s*\{\s*display:\s*none;/);
 
     const usageCss = readFileSync(join(srcDir, 'app/views/UsageView.vue'), 'utf8');
-    expect(usageCss).toMatch(/@media\s*\(max-width:\s*640px\)[\s\S]*?grid-template-columns:\s*64px\s+minmax\(0,\s*1fr\)\s+auto/);
+    // The compact grid keys on the view's own width: a viewport media query let
+    // the fixed ~536px desktop grid overflow a narrow pane / phone WebView.
+    expect(usageCss).toMatch(/\.usage\s*\{[^}]*container:\s*usage\s*\/\s*inline-size/);
+    expect(usageCss).toMatch(/@container\s+usage\s*\(max-width:\s*600px\)\s*\{[\s\S]*?grid-template-columns:\s*64px\s+minmax\(0,\s*1fr\)\s+auto/);
+    expect(usageCss).not.toMatch(/@media[^{]*\{[^@]*grid-template-columns:\s*64px/);
     expect(usageCss).toMatch(/\.provider-cell\s*\{[\s\S]*?grid-column:\s*1\s*\/\s*-1/);
   });
 });

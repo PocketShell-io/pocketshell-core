@@ -319,6 +319,9 @@ async function onRefresh(): Promise<void> {
   padding: var(--sp-4) var(--sp-5);
   overflow-y: auto;
   width: 100%;
+  min-width: 0;
+  /* The compact layout below queries THIS box, so it follows the pane. */
+  container: usage / inline-size;
 }
 .usage-bar {
   display: flex;
@@ -516,6 +519,18 @@ code {
   font-family: var(--font-mono);
   font-size: 0.9em;
 }
+/* ---------------------------------------------------------------------------
+ * Compact layout, keyed on the TABLE's own width, not the viewport's. The
+ * view lives in a workspace pane, an overlay panel or a phone WebView whose
+ * reported viewport can be wider than the pane actually is — a viewport media
+ * query left the fixed desktop grid (128 + 72 + 160 + 128 + gaps ≈ 536px) in
+ * place inside a ~360px pane, and the meters, percentages and reset times ran
+ * off the right edge. A container query cannot be fooled that way.
+ *
+ * Phone form: the provider leads its group on its own line, then one
+ * `window | meter + % | reset` row per window, every row on the same three
+ * tracks so meters still line up across providers — the comparison survives.
+ * ------------------------------------------------------------------------- */
 @media (max-width: 640px) {
   .usage {
     padding: var(--sp-3) var(--sp-4);
@@ -523,6 +538,8 @@ code {
   h2 {
     font-size: var(--fs-400);
   }
+}
+@container usage (max-width: 600px) {
   .th,
   .head-rule {
     display: none;
@@ -536,9 +553,6 @@ code {
     grid-column: 1 / -1;
     min-height: 36px;
     padding-top: var(--sp-1);
-  }
-  .provider {
-    font-size: 14px;
   }
   .window {
     grid-column: 1;
