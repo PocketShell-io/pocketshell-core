@@ -183,7 +183,6 @@ const send = useComposerSend({
   draft: { key: draft.key, sessionKey: draft.sessionKey, state: draft.state, focusDraft: draft.focusDraft },
   props,
   focusTerminal,
-  compact,
 });
 const { canSend, discardArmed, onDiscardClick, onSend, onSubmit } = send;
 
@@ -1067,7 +1066,7 @@ defineExpose({
   border-radius: var(--r-xl) var(--r-xl) 0 0;
 }
 .composer.compact .panel-header {
-  height: 40px;
+  height: max(var(--tabbar-h), var(--hit-min));
   cursor: default;
   padding: 0 var(--sp-1) 0 var(--sp-3);
 }
@@ -1075,8 +1074,8 @@ defineExpose({
   color: var(--fg-secondary);
 }
 .composer.compact .panel-action {
-  min-width: 44px;
-  min-height: 40px;
+  min-width: var(--hit-min);
+  min-height: var(--hit-min);
 }
 .composer.compact .draft-wrap {
   box-sizing: border-box;
