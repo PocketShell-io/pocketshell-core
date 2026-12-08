@@ -110,38 +110,28 @@ describe('compact mobile prompt composer and decluttered chrome', () => {
     }
   });
 
-  it('auto-collapses after a delivered Send on compact even when closeComposerOnSend is false, while keeping desktop open', async () => {
-    const restore = stubMatchMedia(true);
+  it.each([
+    { compact: true, closeOnSend: true, expectedMode: 'hidden' },
+    { compact: true, closeOnSend: false, expectedMode: 'docked' },
+    { compact: false, closeOnSend: false, expectedMode: 'docked' },
+  ])('honors close-on-send=$closeOnSend with compact=$compact', async ({ compact, closeOnSend, expectedMode }) => {
+    const restore = stubMatchMedia(compact);
     try {
       const { wrapper, composer, shells, settings, writes } = await mountPromptComposer();
-      settings.closeComposerOnSend = false;
+      settings.closeComposerOnSend = closeOnSend;
       composer.setMode('docked');
       await flushPromises();
+      const isCompact = wrapper.get('.composer').classes().includes('compact');
       shells.register('demo', 'shell-1' as never);
       await wrapper.get('textarea.draft').setValue('git status');
       await wrapper.findAll('button').find((b) => b.text() === 'Send')!.trigger('click');
       await flushPromises();
-      expect(writes).toEqual(['git status', '\r']);
-      expect(composer.mode).toBe('hidden');
       wrapper.unmount();
+      expect(isCompact).toBe(compact);
+      expect(writes).toEqual(['git status', '\r']);
+      expect(composer.mode).toBe(expectedMode);
     } finally {
       restore();
-    }
-
-    localStorage.clear();
-    const restoreDesktop = stubMatchMedia(false);
-    try {
-      const { wrapper, composer, shells, settings, writes } = await mountPromptComposer();
-      settings.closeComposerOnSend = false;
-      shells.register('demo', 'shell-1' as never);
-      await wrapper.get('textarea.draft').setValue('pwd');
-      await wrapper.findAll('button').find((b) => b.text() === 'Send')!.trigger('click');
-      await flushPromises();
-      expect(writes).toEqual(['pwd', '\r']);
-      expect(composer.mode).toBe('docked');
-      wrapper.unmount();
-    } finally {
-      restoreDesktop();
     }
   });
 

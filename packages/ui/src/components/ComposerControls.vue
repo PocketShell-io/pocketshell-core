@@ -217,14 +217,23 @@ const emit = defineEmits<{
 }
 @media (max-width: 640px) {
   .controls {
+    gap: var(--sp-1);
     padding: 6px var(--sp-3);
   }
-  .kbd-hint {
+  .spacer, .kbd-hint {
     display: none;
   }
+  .pill {
+    margin-inline-end: auto;
+  }
   .tool {
-    width: 36px;
-    height: 36px;
+    min-width: var(--hit-min);
+    min-height: var(--hit-min);
+  }
+  .discard, .send {
+    min-width: var(--hit-min);
+    min-height: var(--hit-min);
+    padding-inline: var(--sp-2);
   }
 }
 </style>

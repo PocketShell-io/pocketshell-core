@@ -22,8 +22,6 @@ export interface ComposerSendDeps {
   props: ComposerSendProps;
   /** Hand the keyboard to the terminal after a delivered, closed send. */
   focusTerminal: () => void;
-  /** On compact (phone) layouts, a delivered Send collapses the sheet so terminal output is visible. */
-  compact?: ComputedRef<boolean>;
 }
 
 /**
@@ -75,7 +73,7 @@ export function useComposerSend(deps: ComposerSendDeps): {
     // answer says so. Null from a bare or probe-less pane: deliver as always.
     const probeScroll = deps.shells.pagerProbeFor(sessionKey.value) ?? undefined;
 
-    const closeAfterSend = options.enter && (settings.closeComposerOnSend || (deps.compact?.value ?? false));
+    const closeAfterSend = options.enter && settings.closeComposerOnSend;
     const delivered = await composer.send(
       k,
       async (payload) => {
