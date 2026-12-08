@@ -2,6 +2,7 @@ import { ref, type ComputedRef, type Ref } from 'vue';
 import { api } from './ipc';
 import { useComposerStore } from './stores/composer';
 import { decideClipboardPaste } from '@pocketshell/core/shared/clipboardPaste';
+import { COMPOSER_STRINGS } from '@pocketshell/core/shared/composerText';
 import { attachmentScopeKey } from '@pocketshell/core/shared/composerAttachments';
 import type { AttachmentSource } from '@pocketshell/core';
 import type { ComposerDraftProps } from './useComposerDraft';
@@ -40,6 +41,7 @@ export interface ComposerClipboardDeps {
  */
 export function useComposerClipboard(deps: ComposerClipboardDeps): {
   dragActive: Ref<boolean>;
+  pickerOpen: Ref<boolean>;
   stageSources: (sources: AttachmentSource[], previews?: (string | undefined)[]) => Promise<void>;
   stageFiles: (files: File[]) => Promise<void>;
   onAttachClick: () => Promise<void>;
@@ -51,6 +53,7 @@ export function useComposerClipboard(deps: ComposerClipboardDeps): {
   acceptDroppedFiles: (files: File[]) => Promise<void>;
 } {
   const dragActive = ref(false);
+  const pickerOpen = ref(false);
 
   async function stageSources(
     sources: AttachmentSource[],
@@ -98,9 +101,25 @@ export function useComposerClipboard(deps: ComposerClipboardDeps): {
   }
 
   async function onAttachClick(): Promise<void> {
-    const paths = await api.attachments.pickFiles({ title: 'Attach to prompt', multiple: true });
-    if (paths.length === 0) return; // cancelled
-    await stageSources(paths.map((path) => ({ kind: 'file', path })));
+    const key = deps.keyValue.value;
+    const state = deps.composer.ensure(key);
+    if (pickerOpen.value || state.uploadingCount > 0 || state.sendInFlight) return;
+    const { connectionId, sessionName, workspace } = deps.props;
+    pickerOpen.value = true;
+    if (deps.composer.mode === 'hidden') deps.composer.setMode(deps.composer.lastOpenMode);
+    try {
+      const paths = await api.attachments.pickFiles({ title: 'Attach to prompt', multiple: true });
+      if (paths.length === 0) return;
+      await deps.composer.stage(key, {
+        connectionId,
+        scopeKey: attachmentScopeKey(sessionName, workspace),
+        sources: paths.map((path) => ({ kind: 'file', path })),
+      });
+    } catch (error) {
+      state.error = COMPOSER_STRINGS.attachmentFailed(error instanceof Error ? error.message : String(error));
+    } finally {
+      pickerOpen.value = false;
+    }
   }
 
   /**
@@ -301,6 +320,7 @@ export function useComposerClipboard(deps: ComposerClipboardDeps): {
 
   return {
     dragActive,
+    pickerOpen,
     stageSources,
     stageFiles,
     onAttachClick,

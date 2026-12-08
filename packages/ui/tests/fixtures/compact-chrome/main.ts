@@ -48,9 +48,17 @@ const TABS: WorkspaceTab[] = [
   { kind: 'files', id: 'files-1', label: 'Files' } as WorkspaceTab,
 ];
 const Folder = defineComponent({
-  setup() {
-    // What FolderWorkspaceView does for the front tab: the overflow lists its actions.
-    registerTabActions(() => tabActionRowsFor(TABS[0], { rename: () => undefined, stop: () => undefined, closeFiles: () => undefined, closeTool: () => undefined }));
+  setup(_, { slots }) {
+    // The real folder forwards these controls into its tab row.
+    registerTabActions(() => [
+      { id: 'copy-screen', label: 'Copy terminal text', run: () => undefined },
+      ...tabActionRowsFor(TABS[0], {
+        rename: () => undefined,
+        stop: () => undefined,
+        closeFiles: () => undefined,
+        closeTool: () => undefined,
+      }),
+    ]);
     return () =>
     h('div', { style: 'display:flex;flex-direction:column;flex:1;min-height:0', class: 'folder-stub' }, [
       h(WorkspaceTabBar, {
@@ -68,7 +76,10 @@ const Folder = defineComponent({
         addable: true,
         captureable: true,
         captureTitle: 'Copy screen',
-      } as never),
+      } as never, {
+        ...(slots['workspace-navigation'] ? { navigation: slots['workspace-navigation'] } : {}),
+        ...(slots['workspace-actions'] ? { actions: slots['workspace-actions'] } : {}),
+      }),
       h('div', { class: 'terminal-stub', style: 'flex:1;min-height:0' }),
     ]);
   },

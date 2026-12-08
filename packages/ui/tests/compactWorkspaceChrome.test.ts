@@ -73,14 +73,17 @@ const SESSIONS: SessionSummary[] = [
 /** Counts mounts of the pane's content: a remount would reset a terminal. */
 const paneMounts = { mounted: 0, unmounted: 0 };
 const FolderStub = defineComponent({
-  setup() {
+  setup(_, { slots }) {
     onMounted(() => {
       paneMounts.mounted += 1;
     });
     onBeforeUnmount(() => {
       paneMounts.unmounted += 1;
     });
-    return () => h('div', { class: 'pane-stub' }, 'terminal');
+    return () => h('div', { class: 'pane-stub' }, [
+      h('header', { class: 'folder-bar' }, [slots['workspace-navigation']?.(), slots['workspace-actions']?.()]),
+      'terminal',
+    ]);
   },
 });
 
@@ -140,14 +143,14 @@ describe('compact (phone) workspace chrome', () => {
     const bar = wrapper.find('[data-testid="compact-app-bar"]');
     expect(bar.exists()).toBe(true);
     expect(bar.find('button[aria-label="Back to sessions"]').exists()).toBe(true);
-    expect(bar.find('[data-testid="compact-app-bar-title"]').text()).toContain('alpha');
-    expect(bar.find('button[aria-label="More"]').exists()).toBe(true);
+    expect(bar.find('[data-testid="compact-app-bar-title"]').attributes('aria-label')).toBe('alpha, switch folder');
+    expect(wrapper.find('.folder-bar button[aria-label="More"]').exists()).toBe(true);
   });
 
   it('the overflow sheet carries labelled Ports, Usage, Monitor, Quick actions and Settings', async () => {
     const { wrapper } = await mountWorkspace(390, '/host/hetzner/folder/~%2Fgit%2Falpha');
     current = wrapper;
-    await wrapper.find('button[aria-label="More"]').trigger('click');
+    await wrapper.find('.folder-bar button[aria-label="More"]').trigger('click');
     const sheet = document.body.querySelector('[data-testid="host-overflow-sheet"]');
     expect(sheet).not.toBeNull();
     const rows = [...sheet!.querySelectorAll('.menu-item')].map((r) => r.textContent?.trim());
@@ -241,11 +244,11 @@ describe('compact overflow: the front tab\'s actions', () => {
         closeFiles: () => undefined,
         closeTool: () => undefined,
       });
+    const { wrapper } = await mountWorkspace(390, '/host/hetzner/folder/~%2Fgit%2Falpha');
+    current = wrapper;
     registerTabActions(source);
     try {
-      const { wrapper } = await mountWorkspace(390, '/host/hetzner/folder/~%2Fgit%2Falpha');
-      current = wrapper;
-      await wrapper.find('button[aria-label="More"]').trigger('click');
+      await wrapper.find('.folder-bar button[aria-label="More"]').trigger('click');
       const tabRows = [...document.body.querySelectorAll('[data-testid^="host-overflow-tab-"]')];
       expect(tabRows.map((r) => r.textContent?.trim())).toEqual(['Rename session…', 'Stop this session']);
       expect(tabRows[1]!.classList.contains('danger')).toBe(true);
@@ -265,7 +268,7 @@ describe('compact overflow: the front tab\'s actions', () => {
     const { wrapper } = await mountWorkspace(390, '/host/hetzner/folder/~%2Fgit%2Falpha');
     current = wrapper;
     expect(openDismissLayerCount()).toBe(0);
-    await wrapper.find('button[aria-label="More"]').trigger('click');
+    await wrapper.find('.folder-bar button[aria-label="More"]').trigger('click');
     expect(document.body.querySelector('.popup-menu.sheet')).not.toBeNull();
     expect(openDismissLayerCount()).toBe(1);
     expect(dismissTopLayer()).toBe(true);
@@ -277,7 +280,7 @@ describe('compact overflow: the front tab\'s actions', () => {
   it('a scrim tap closes the sheet', async () => {
     const { wrapper } = await mountWorkspace(390, '/host/hetzner/folder/~%2Fgit%2Falpha');
     current = wrapper;
-    await wrapper.find('button[aria-label="More"]').trigger('click');
+    await wrapper.find('.folder-bar button[aria-label="More"]').trigger('click');
     document.body.querySelector('.popup-scrim')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     await flushPromises();
     expect(document.body.querySelector('.popup-menu.sheet')).toBeNull();

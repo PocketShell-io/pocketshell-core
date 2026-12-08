@@ -685,6 +685,12 @@ function persistNow(): void {
 
     try {
       await stageBatch(s, batch, payload);
+    } catch (error) {
+      removeBatch(batch);
+      if (batch.cancel === null) {
+        s.uploadingCount = 0;
+        s.error = COMPOSER_STRINGS.attachmentFailed(error instanceof Error ? error.message : String(error));
+      }
     } finally {
       // EVERY exit settles it, including a throw. `send` may be parked on this
       // promise, and a send that never resumes is a composer that has quietly

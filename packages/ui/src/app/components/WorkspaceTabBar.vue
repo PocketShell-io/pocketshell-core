@@ -8,7 +8,7 @@
 // Scoped styles do not cross a component boundary, so every rule this markup
 // uses is carried here from FolderWorkspaceView.vue's stylesheet; the parent
 // keeps only the rules for the body it still renders.
-import { computed, ref, type VNode } from 'vue';
+import { computed, ref, watch, type VNode } from 'vue';
 import AppIcon from '@ui/components/AppIcon.vue';
 import PopupMenu from './PopupMenu.vue';
 import { pointAnchor, type Box } from '@pocketshell/core/shared/popupPlacement';
@@ -87,6 +87,16 @@ const props = defineProps<{
 // the pointer can right-click, the tab menu.
 const layoutClass = useLayoutClass();
 const compact = computed(() => layoutClass.value === 'compact');
+const tabStrip = ref<HTMLElement | null>(null);
+watch([tabStrip, compact, () => props.activeTabId], ([strip, isCompact]) => {
+  if (!strip || !isCompact) return;
+  const active = strip.querySelector<HTMLElement>('.tab.active');
+  if (!active) return;
+  const bounds = strip.getBoundingClientRect();
+  const tab = active.getBoundingClientRect();
+  if (tab.left < bounds.left) strip.scrollLeft += tab.left - bounds.left;
+  else if (tab.right > bounds.right) strip.scrollLeft += tab.right - bounds.right;
+}, { flush: 'post' });
 
 const emit = defineEmits<{
   select: [tab: WorkspaceTab];
@@ -340,7 +350,8 @@ function onRenameInput(event: Event): void {
        that says "select a folder" while a folder is selected, which is not a
        destination anyone navigates to on purpose. -->
   <header class="folder-bar" :class="{ compact }">
-    <nav class="tabs" @dragend="onTabDragEnd">
+    <slot name="navigation" />
+    <nav ref="tabStrip" class="tabs" aria-label="Workspace tabs" @dragend="onTabDragEnd">
       <template v-for="(tab, i) in tabs" :key="tab.id">
         <!-- The rename field REPLACES the tab in place rather than opening a
              dialog: the thing being renamed is the thing under the cursor,
@@ -409,7 +420,7 @@ function onRenameInput(event: Event): void {
                text node shortens — the tab's id, the rename field, the tooltip
                above and the context menu all carry the name verbatim, so
                nothing but pixels is lost. -->
-          {{ shortenTabLabel(tab.label) }}
+          <span class="tab-label">{{ shortenTabLabel(tab.label) }}</span>
           <!-- Every tab wears an `×`, but the two kinds do not mean the same
                thing by it, and neither one kills directly.
 
@@ -526,7 +537,7 @@ function onRenameInput(event: Event): void {
          absent-not-greyed rule the tab menu's Copy address follows — and the
          tooltip the view hands over names the chord, so hovering the button
          teaches its keyboard twin without the Settings detour. -->
-    <div v-if="captureable" class="capture-wrap">
+    <div v-if="captureable && (!compact || !$slots.actions)" class="capture-wrap">
       <button class="tab capture-open" :title="captureTitle" @click="emit('copyScreen')">
         <AppIcon name="copy" :size="14" />
       </button>
@@ -540,7 +551,7 @@ function onRenameInput(event: Event): void {
          treatment VS Code gives its own title-bar actions. It stays OUTSIDE
          the scrolling strip for the reason the `+` does, and it is still a
          workspace-scoped action rather than a tab, so it keeps its own hook. -->
-    <div v-if="vsCode" class="vscode-wrap">
+    <div v-if="vsCode && (!compact || !$slots.actions)" class="vscode-wrap">
       <!-- `.vscode-open` is its OWN hook, not a second `.tab.add`: the tests
            (and any future selector) read `.tab.add` as "the new-tab button",
            and two buttons wearing it would make `find` answer the wrong one. -->
@@ -552,6 +563,7 @@ function onRenameInput(event: Event): void {
         <AppIcon name="code" :size="14" />
       </button>
     </div>
+    <slot name="actions" />
 
     <!-- Right-clicking a session tab. Rename is here because click-to-rename
          is real but undiscoverable, Copy address because a session's id is
@@ -630,15 +642,24 @@ function onRenameInput(event: Event): void {
    token's own value), and the icon tabs (`+`, capture, VS Code) take the
    token's hit width. The tabs scroll sideways rather than wrap, as before. */
 .folder-bar.compact {
-  height: var(--tabbar-h);
+  height: max(var(--tabbar-h), var(--hit-min));
   gap: var(--sp-1);
   padding-right: var(--sp-1);
 }
 .folder-bar.compact .tabs {
   /* Touch scrolling: pan along the strip; the drag-reorder is off here. */
+  flex: 1 1 0;
   touch-action: pan-x;
   -webkit-overflow-scrolling: touch;
   padding-left: var(--sp-1);
+}
+.folder-bar.compact .tabs .tab {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+.folder-bar.compact .tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .folder-bar.compact .tab.add,
 .folder-bar.compact .tab.capture-open,

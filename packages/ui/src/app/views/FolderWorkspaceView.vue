@@ -655,15 +655,21 @@ useWorkspaceChords({
  * owns the ⋮ but not the tab model — workspaceTabActions.ts). The same
  * handlers the tab menu and the `×` use: Stop arms the named confirm dialog.
  */
-const tabActionRows = (): readonly TabActionRow[] =>
-  tabActionRowsFor(activeTab.value, {
+const tabActionRows = (): readonly TabActionRow[] => {
+  const rows = [...tabActionRowsFor(activeTab.value, {
     rename: beginRename,
     stop: (session) => {
       stopping.value = session;
     },
     closeFiles: closeFilesTab,
     closeTool: onToolClose,
-  });
+  })];
+  if (captureable.value) rows.unshift({ id: 'copy-screen', label: 'Copy terminal text', run: captureActivePane });
+  if (folderPath.value !== null && api.editors !== undefined) {
+    rows.unshift({ id: 'open-editor', label: 'Open folder in VS Code', run: openInVsCode });
+  }
+  return rows;
+};
 onMounted(() => registerTabActions(tabActionRows));
 onBeforeUnmount(() => unregisterTabActions(tabActionRows));
 
@@ -818,7 +824,10 @@ const filesRef = ref<{ focus?: () => void } | null>(null);
       @reorder="writeTabOrder"
       @open-vs-code="openInVsCode"
       @copy-screen="captureActivePane"
-    />
+    >
+      <template #navigation><slot name="workspace-navigation" /></template>
+      <template v-if="$slots['workspace-actions']" #actions><slot name="workspace-actions" /></template>
+    </WorkspaceTabBar>
 
     <!-- Create and rename refusals share this one strip — components/
          BarErrorStrip.vue carries the markup, the styles and the

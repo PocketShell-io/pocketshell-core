@@ -23,6 +23,7 @@ export interface ComposerGeometryDeps {
   toggleExpanded: () => void;
   /** Compact (phone) layouts render a full-width bottom sheet with half/full detents instead of a floating card. */
   compact?: ComputedRef<boolean>;
+  compactExtraHeight?: ComputedRef<number>;
 }
 
 /** What a press on the card intends to do with the drag that follows. */
@@ -177,9 +178,10 @@ export function useComposerGeometry(deps: ComposerGeometryDeps): {
   const rootStyle = computed(() => {
     if (deps.compact?.value) {
       const paneH = paneBox.value?.height ?? 360;
+      const minimum = COMPACT_SHEET_MIN_HEIGHT + (deps.compactExtraHeight?.value ?? 0);
       const sheetH = Math.min(paneH, mode.value === 'expanded'
-        ? Math.max(COMPACT_SHEET_MIN_HEIGHT, Math.round(paneH * 0.88))
-        : COMPACT_SHEET_MIN_HEIGHT);
+        ? Math.max(minimum, Math.round(paneH * 0.88))
+        : minimum);
       return {
         right: '0px',
         bottom: '0px',

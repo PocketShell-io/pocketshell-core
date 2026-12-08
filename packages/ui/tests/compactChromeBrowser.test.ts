@@ -13,8 +13,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
  * rewritten stylesheet. Measured with getBoundingClientRect:
  *
  *   coarse, compact, folder open: no 36px rail; the pane starts at x=0 and is
- *     the full viewport wide; the tab strip is 44px high; every tab and the `+`
- *     are 44px tall / 48px wide where icon-only; no `×`; the overflow sheet's
+ *     the full viewport wide; the single workspace row is 48px high; every tab and the `+`
+ *     are 48px tall / 48px wide where icon-only; no `×`; the overflow sheet's
  *     rows are labelled and >= 48px; no horizontal page scroll.
  *   coarse, compact, session list: the header is exactly four >= 48px controls.
  *   fine (a narrow desktop window): no rail, desktop density (strip 32px).
@@ -159,7 +159,7 @@ const BOX = `(sel) => [...document.querySelectorAll(sel)].map((e) => { const r =
 const boxes = (cdp: Cdp, sel: string) => cdp.evaluate<{ w: number; h: number; x: number; cls: string; label: string }[]>(`(${BOX})(${JSON.stringify(sel)})`);
 
 describe.each([360, 412])('coarse pointer, compact, at %i dp', (width) => {
-  it('folder open: no rail, full-width pane, 44px tab strip, no ×, 48px app-bar and sheet rows', async () => {
+  it('folder open: the workspace chrome shares one 48px row and the overflow is touch-sized', async () => {
     const cdp = await launch('coarse');
     await open(cdp, width, 800, 'pane');
     expect(await cdp.evaluate<boolean>("matchMedia('(pointer: coarse)').matches")).toBe(true);
@@ -170,30 +170,29 @@ describe.each([360, 412])('coarse pointer, compact, at %i dp', (width) => {
     expect(pane!.w).toBe(width);
 
     const [strip] = await boxes(cdp, '.folder-bar');
-    expect(strip!.h).toBe(44);
+    expect(strip!.h).toBe(48);
     const tabs = await boxes(cdp, '.tabs .tab');
     expect(tabs).toHaveLength(3);
-    for (const t of tabs) expect(t.h, `tab ${t.label}`).toBe(44);
+    for (const t of tabs) expect(t.h, `tab ${t.label}`).toBe(48);
     for (const b of await boxes(cdp, '.tab.add, .tab.capture-open')) {
       expect(b.w, `icon tab ${b.label}`).toBeGreaterThanOrEqual(48);
-      expect(b.h).toBe(44);
+      expect(b.h).toBe(48);
     }
     expect(await boxes(cdp, '.tab-close')).toEqual([]);
 
-    const bar = await boxes(cdp, '[data-testid="compact-app-bar"] button');
+    const bar = await boxes(cdp, '.folder-bar .compact-app-bar button, .folder-bar .compact-overflow');
     expect(bar.map((b) => b.label)).toEqual(['Back to sessions', expect.stringContaining('switch folder'), 'More']);
     for (const b of bar) expect(b.h, `app bar ${b.label}`).toBeGreaterThanOrEqual(48);
-    expect(bar[0]!.w).toBeGreaterThanOrEqual(48);
-    expect(bar[2]!.w).toBeGreaterThanOrEqual(48);
+    for (const control of bar) expect(control.w).toBeGreaterThanOrEqual(48);
     for (const b of [...bar, ...tabs]) {
       if (b.cls.includes('tab') && !b.cls.includes('add')) continue; // tabs scroll; the strip itself must fit
       expect(b.x + b.w, `${b.label} right`).toBeLessThanOrEqual(width);
     }
 
-    await cdp.evaluate("document.querySelector('button[aria-label=\"More\"]').click()");
+    await cdp.evaluate("document.querySelector('.folder-bar button[aria-label=\"More\"]').click()");
     await new Promise((ok) => setTimeout(ok, 200));
     const rows = await boxes(cdp, '[data-testid="host-overflow-sheet"] .menu-item');
-    expect(rows.map((r) => r.label)).toEqual(['Port forwarding', 'Provider usage', 'Host monitor', 'Quick actions', 'Settings', 'Rename session…', 'Stop this session']);
+    expect(rows.map((r) => r.label)).toEqual(['Port forwarding', 'Provider usage', 'Host monitor', 'Quick actions', 'Settings', 'Copy terminal text', 'Rename session…', 'Stop this session']);
     for (const r of rows) expect(r.h, `row ${r.label}`).toBeGreaterThanOrEqual(48);
     // The one destructive row is tinted --error, like the tab menu's Stop.
     const colors = await cdp.evaluate<{ stop: string; rename: string; error: string }>(`(() => {
@@ -307,6 +306,9 @@ describe('fine pointer', () => {
     expect(await cdp.evaluate<boolean>("matchMedia('(pointer: fine)').matches")).toBe(true);
     expect(await boxes(cdp, '.collapsed-rail')).toEqual([]);
     expect((await boxes(cdp, '.folder-bar'))[0]!.h).toBe(32);
+    const controls = await boxes(cdp, '.folder-bar .compact-app-bar button, .folder-bar .compact-overflow');
+    expect(controls).toHaveLength(3);
+    for (const control of controls) expect(control.w).toBeGreaterThanOrEqual(28);
     expect(await boxes(cdp, '.tab-close')).toEqual([]);
   }, 150_000);
 
