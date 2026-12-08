@@ -110,6 +110,30 @@ describe('compact mobile prompt composer and decluttered chrome', () => {
     }
   });
 
+  it('keeps room for the draft on compact panes shortened by the keyboard', async () => {
+    const restore = stubMatchMedia(true);
+    const pane = vi.spyOn(Element.prototype, 'clientHeight', 'get');
+    try {
+      for (const [paneHeight, dockedHeight, expandedHeight] of [[320, 232, 282], [245, 232, 232], [200, 200, 200]]) {
+        pane.mockReturnValue(paneHeight);
+        const { wrapper, composer } = await mountPromptComposer();
+        try {
+          composer.setMode('docked');
+          await flushPromises();
+          expect((wrapper.get('.composer').element as HTMLElement).style.height).toBe(`${dockedHeight}px`);
+          composer.setMode('expanded');
+          await flushPromises();
+          expect((wrapper.get('.composer').element as HTMLElement).style.height).toBe(`${expandedHeight}px`);
+        } finally {
+          wrapper.unmount();
+        }
+      }
+    } finally {
+      pane.mockRestore();
+      restore();
+    }
+  });
+
   it.each([
     { compact: true, closeOnSend: true, expectedMode: 'hidden' },
     { compact: true, closeOnSend: false, expectedMode: 'docked' },
