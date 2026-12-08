@@ -11,6 +11,10 @@ import {
   type ResizeEdge,
 } from '@pocketshell/core/shared/composerGeometry';
 
+// Fit the compact header, an input-source row, touch controls and
+// two draft lines with padding, even when the keyboard shortens the pane.
+const COMPACT_SHEET_MIN_HEIGHT = 232;
+
 export interface ComposerGeometryDeps {
   rootEl: Ref<HTMLDivElement | null>;
   composer: ReturnType<typeof useComposerStore>;
@@ -173,10 +177,9 @@ export function useComposerGeometry(deps: ComposerGeometryDeps): {
   const rootStyle = computed(() => {
     if (deps.compact?.value) {
       const paneH = paneBox.value?.height ?? 360;
-      const sheetH =
-        mode.value === 'expanded'
-          ? Math.min(paneH, Math.max(176, Math.round(paneH * 0.88)))
-          : Math.min(paneH, Math.max(176, Math.min(220, Math.round(paneH * 0.54))));
+      const sheetH = Math.min(paneH, mode.value === 'expanded'
+        ? Math.max(COMPACT_SHEET_MIN_HEIGHT, Math.round(paneH * 0.88))
+        : COMPACT_SHEET_MIN_HEIGHT);
       return {
         right: '0px',
         bottom: '0px',
