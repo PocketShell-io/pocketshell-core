@@ -13,6 +13,8 @@ import AppIcon from './AppIcon.vue';
 defineProps<{
   /** Drives the tools' disabled state while a batch is still landing. */
   uploadingCount: number;
+  showAttach?: boolean;
+  pickerOpen?: boolean;
   /** Slash commands need a detected agent; the button says so when absent. */
   agentKind?: string | null;
   canSend: boolean;
@@ -36,11 +38,12 @@ const emit = defineEmits<{
   <div class="controls">
     <div class="pill">
       <button
+        v-if="showAttach !== false"
         class="tool"
         type="button"
         title="Attach files (Ctrl+Shift+A)"
         aria-label="Attach to prompt"
-        :disabled="uploadingCount > 0"
+        :disabled="pickerOpen || uploadingCount > 0 || sendInFlight"
         @click="emit('attach')"
       >
         <AppIcon name="paperclip" />

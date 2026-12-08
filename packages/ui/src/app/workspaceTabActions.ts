@@ -14,7 +14,7 @@ import type { WorkspaceTab } from '@pocketshell/core/shared/workspaceTabs';
  * named confirm dialog and never kills directly.
  */
 export interface TabActionRow {
-  id: 'rename' | 'stop' | 'close';
+  id: 'rename' | 'stop' | 'close' | 'copy-screen' | 'open-editor';
   label: string;
   /** Tinted like the tab menu's Stop: the one row that can lose work. */
   danger?: boolean;

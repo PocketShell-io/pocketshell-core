@@ -345,6 +345,11 @@ function pickFolder(dir: SessionDirectory): void {
 const compactOverflow = ref<{ anchor: Box; el: HTMLElement } | null>(null);
 const tabActions = useActiveTabActions();
 
+function openCompactOverflow(event: MouseEvent): void {
+  const el = event.currentTarget as HTMLElement;
+  compactOverflow.value = { anchor: el.getBoundingClientRect(), el };
+}
+
 const barTitle = computed(() => {
   if (isMaintenanceFolder(activeFolder.value)) return 'Maintenance';
   const key = activeFolder.value;
@@ -561,17 +566,6 @@ function onBack(): void {
       </span>
     </p>
 
-    <!-- Compact: the app bar stands in for the rail (v-if, like the rail —
-         one navigation row, never both). Only over an open folder's pane; the
-         session list (the `panel` layout) carries its own header. -->
-    <CompactAppBar
-      v-if="compact && layout === 'pane'"
-      :title="barTitle"
-      @back="onShowPanel"
-      @switcher="(anchor, el) => (switcher = { anchor, el })"
-      @overflow="(anchor, el) => (compactOverflow = { anchor, el })"
-    />
-
     <div class="body">
       <!-- Collapsed: a slim rail, not nothing. With the topbar gone, a
            zero-width collapse would take the expand toggle (and with it every
@@ -695,7 +689,29 @@ function onBack(): void {
 
       <!-- Right pane: the selected folder's workspace, or the empty state. -->
       <main v-show="shown.pane" class="session-pane">
-        <router-view />
+        <router-view v-slot="{ Component }">
+          <component :is="Component">
+            <template v-if="compact && layout === 'pane'" #workspace-navigation>
+              <CompactAppBar
+                :title="barTitle"
+                @back="onShowPanel"
+                @switcher="(anchor, el) => (switcher = { anchor, el })"
+              />
+            </template>
+            <template v-if="compact && layout === 'pane'" #workspace-actions>
+              <button
+                class="icon-btn compact-overflow"
+                type="button"
+                title="More"
+                aria-label="More"
+                aria-haspopup="dialog"
+                @click="openCompactOverflow"
+              >
+                <AppIcon name="more-vertical" :size="16" />
+              </button>
+            </template>
+          </component>
+        </router-view>
       </main>
     </div>
 
@@ -722,6 +738,10 @@ function onBack(): void {
 </template>
 
 <style scoped>
+.compact-overflow {
+  flex: 0 0 max(var(--control-h), var(--hit-min));
+  height: 100%;
+}
 .workspace {
   display: flex;
   flex-direction: column;

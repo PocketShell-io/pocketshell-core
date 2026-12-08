@@ -185,6 +185,10 @@ const send = useComposerSend({
   focusTerminal,
 });
 const { canSend, discardArmed, onDiscardClick, onSend, onSubmit } = send;
+const compactExtraHeight = computed(() => {
+  if (state.value.error) return 128;
+  return attachments.value.length > 0 || state.value.uploadingCount > 0 ? 72 : 0;
+});
 
 /**
  * The staging pipeline, paste-to-attach, the terminal-side clipboard reader
@@ -194,6 +198,7 @@ const { canSend, discardArmed, onDiscardClick, onSend, onSubmit } = send;
  */
 const {
   dragActive,
+  pickerOpen,
   stageSources,
   onAttachClick,
   onPaste,
@@ -263,7 +268,7 @@ const {
   beginDrag,
   onHeaderDown,
   onHeaderDoubleClick,
-} = useComposerGeometry({ rootEl, composer, mode: draft.mode, toggleExpanded, compact });
+} = useComposerGeometry({ rootEl, composer, mode: draft.mode, toggleExpanded, compact, compactExtraHeight });
 
 /**
  * The draw-or-annotate overlay is components/DoodleSheet.vue. The toolbar's
@@ -406,6 +411,17 @@ defineExpose({
         <span class="panel-title">Prompt</span>
         <span class="spacer"></span>
         <button
+          v-if="compact"
+          class="panel-action"
+          type="button"
+          title="Attach files"
+          aria-label="Attach to prompt"
+          :disabled="pickerOpen || state.uploadingCount > 0 || state.sendInFlight"
+          @click="onAttachClick"
+        >
+          <AppIcon name="paperclip" />
+        </button>
+        <button
           class="panel-action"
           type="button"
           :title="mode === 'expanded' ? 'Restore panel (Ctrl+Shift+↓)' : 'Maximize panel (Ctrl+Shift+↑)'"
@@ -440,8 +456,7 @@ defineExpose({
            is at the floor (or a banner appears) this scrolls instead of
            squeezing the Send row out of reach. -->
       <div class="panel-body">
-        <!-- The platform's chip row (extensions.ts `composer.accessory`);
-             renders nothing when none is contributed. -->
+        <!-- The platform's upload progress and other composer accessories. -->
         <ExtensionSlot name="composer.accessory" class="composer-accessory" :context="extensionContext" />
         <div class="draft-wrap">
           <textarea
@@ -472,7 +487,7 @@ defineExpose({
           </button>
         </div>
 
-        <p v-if="state.uploadingCount > 0" class="uploading muted">
+        <p v-if="state.uploadingCount > 0" class="uploading muted" role="status">
           {{ COMPOSER_STRINGS.uploading(state.uploadingCount) }}
         </p>
 
@@ -502,10 +517,10 @@ defineExpose({
           </div>
         </div>
 
-        <!-- Own scroller: 20 attachments must not cost Send its slot. -->
         <div v-if="attachments.length" class="tiles-wrap">
           <ComposerAttachmentTiles
             :attachments="attachments"
+            :compact="compact"
             :disabled="state.sendInFlight"
             @remove="(p: string) => composer.removeAttachment(key, p)"
             @annotate="(p: string) => doodleSheet?.startFromAttachment(p)"
@@ -525,6 +540,8 @@ defineExpose({
       <ComposerControls
         v-if="!actionsClaimed"
         :uploading-count="state.uploadingCount"
+        :show-attach="!compact"
+        :picker-open="pickerOpen"
         :agent-kind="agentKind"
         :can-send="canSend"
         :send-in-flight="state.sendInFlight"
@@ -559,6 +576,17 @@ defineExpose({
       class="composer-launcher"
       :context="extensionContext"
     />
+    <button
+      v-if="compact && mode === 'hidden'"
+      class="attach-launcher"
+      type="button"
+      aria-label="Attach files"
+      title="Attach files"
+      :disabled="pickerOpen || state.uploadingCount > 0"
+      @click="onAttachClick"
+    >
+      <AppIcon name="paperclip" />
+    </button>
     <button
       v-show="!compact || mode === 'hidden'"
       ref="railEl"
@@ -609,6 +637,7 @@ defineExpose({
 }
 .composer,
 .rail,
+.attach-launcher,
 .modal-layer {
   pointer-events: auto;
 }
@@ -682,7 +711,8 @@ defineExpose({
  *
  * It is pinned, so it is never dragged: a click here is unambiguously a click.
  */
-.rail {
+.rail,
+.attach-launcher {
   position: absolute;
   right: var(--sp-3);
   bottom: var(--sp-3);
@@ -709,7 +739,9 @@ defineExpose({
 }
 /* The elevation ladder's next step up, which is what --surface-3 is for. */
 .rail:hover,
-.rail:focus-visible {
+.rail:focus-visible,
+.attach-launcher:hover,
+.attach-launcher:focus-visible {
   background: var(--surface-3);
   color: var(--fg);
 }
@@ -1076,6 +1108,22 @@ defineExpose({
 .composer.compact .panel-action {
   min-width: var(--hit-min);
   min-height: var(--hit-min);
+}
+.attach-launcher {
+  right: var(--composer-attach-right, calc(var(--sp-3) + max(var(--control-h), var(--hit-min)) + var(--sp-2)));
+}
+.composer.compact .composer-accessory,
+.composer.compact .tiles-wrap {
+  order: 1;
+}
+.composer.compact .tiles-wrap {
+  max-height: none;
+  overflow: visible;
+  padding: var(--sp-1) var(--sp-3);
+}
+.composer.compact .banner {
+  order: -1;
+  margin-top: var(--sp-1);
 }
 .composer.compact .draft-wrap {
   box-sizing: border-box;

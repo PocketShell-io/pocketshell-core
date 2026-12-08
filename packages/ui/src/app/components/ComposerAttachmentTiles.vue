@@ -14,6 +14,7 @@ import type { StagedAttachment } from '../stores/composer';
 
 defineProps<{
   attachments: StagedAttachment[];
+  compact?: boolean;
   /** Removal is disabled while a send is in flight. */
   disabled?: boolean;
 }>();
@@ -43,14 +44,23 @@ const emit = defineEmits<{
 function canAnnotate(attachment: StagedAttachment): boolean {
   return classifyByName(attachment.remotePath).kind === 'image';
 }
+
+function compactName(attachment: StagedAttachment): string {
+  if (!attachment.remotePath.includes('/.pocketshell/attachments/')) return attachment.displayName;
+  // Staging prefixes the original filename with the upload timestamp and sequence.
+  return attachment.displayName.replace(/^\d{8}-\d{6}-\d+-(?=.)/u, '');
+}
 </script>
 
 <template>
-  <ul class="tiles" aria-label="Staged attachments">
+  <ul class="tiles" :class="{ compact }" aria-label="Staged attachments" aria-live="polite">
     <li v-for="a in attachments" :key="a.remotePath" class="tile" :title="a.remotePath">
       <img v-if="a.previewDataUrl" class="thumb" :src="a.previewDataUrl" alt="" />
       <AppIcon v-else class="glyph" name="file" />
-      <span class="name">{{ a.displayName }}</span>
+      <span class="file-label">
+        <span class="name">{{ compact ? compactName(a) : a.displayName }}</span>
+        <span v-if="compact" class="uploaded"><AppIcon name="check" :size="12" /> Uploaded</span>
+      </span>
       <!-- Images only. The button sits BEFORE the remove `×` so the
            destructive control keeps the corner it has always had — a tile
            whose rightmost button changed meaning depending on file type is how
@@ -114,6 +124,10 @@ function canAnnotate(attachment: StagedAttachment): boolean {
   height: 14px;
   color: var(--fg-secondary);
 }
+.file-label {
+  display: grid;
+  min-width: 0;
+}
 .name {
   font-family: var(--font-mono);
   overflow: hidden;
@@ -149,5 +163,31 @@ function canAnnotate(attachment: StagedAttachment): boolean {
 .remove:disabled {
   opacity: var(--disabled-opacity);
   cursor: default;
+}
+.tiles.compact {
+  display: grid;
+  gap: var(--sp-1);
+}
+.compact .tile {
+  max-width: none;
+  height: auto;
+  min-height: var(--hit-min);
+  padding-inline-start: var(--sp-3);
+  background: var(--surface-2);
+}
+.compact .file-label {
+  flex: 1;
+}
+.uploaded {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--fg-secondary);
+  font-size: var(--fs-100);
+}
+.compact .annotate,
+.compact .remove {
+  width: max(var(--control-h), var(--hit-min));
+  height: max(var(--control-h), var(--hit-min));
 }
 </style>
