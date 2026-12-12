@@ -888,14 +888,12 @@ export class TerminalPane {
     // attached — an open() queued behind the attach's showTarget, which is
     // what a generation mismatch means. A same-generation owner mismatch is
     // the other shape: a rename, whose one-tick adopt rewrote the target's
-    // name without any open(). Declining there left a renamed pane stranded
-    // on the dead client forever — the aplexer rename tears its attach
-    // viewer down, and this handler was the only code awake to notice, so
-    // the pane sat black until the user switched tabs away and back. The
-    // session IS the pane's current session (the client follows it by
-    // UUID), so the probe below reads the CURRENT target and the re-join
-    // lands on the renamed session: the same self-repair a non-rename
-    // client death gets.
+    // name without any open(). Declining there left a pane whose label was
+    // renamed stranded on a dead client forever — this handler was the only
+    // code awake when the client dropped, and the silent return told nobody.
+    // The session IS the pane's current session, so the probe below reads the
+    // CURRENT target and the re-join lands on the renamed session: the same
+    // self-repair any other client death gets.
     if (
       this.attachedOwner !== null &&
       this.attachedOwner !== owner &&

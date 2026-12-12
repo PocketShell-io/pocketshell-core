@@ -169,7 +169,21 @@ export function useSessionRename(deps: SessionRenameDeps): {
     // `sessionPanes`' filter, both match the pane's `v-show`, and the flex row
     // splits between two terminals subscribed to the same PTY — the session
     // painted twice, side by side.
-    deps.openPanes.value = deps.openPanes.value.filter((p) => p.identity !== toIdentity);
+    //
+    // A leftover can only be a DIFFERENT record, which means the identity must
+    // have moved. An aplexer rename moves only the tag: the identity is the
+    // row's immutable UUID, `toIdentity === fromIdentity`, and filtering on it
+    // here deleted THE RENAMED PANE ITSELF — the TerminalView unmounted (its
+    // closeShell taking the pool's live client with it), the workspace showed
+    // the black nothing behind it, and nothing re-mounted the pane, because
+    // the upsert watcher keys on an identity that a rename does not change.
+    // That was the whole black-screen-after-a-rename report: the pane was not
+    // stuck, it was GONE until the next manual tab switch. Skip the drop when
+    // the identity did not move — two records answering `to` cannot happen
+    // there anyway, since the upsert dedupes on identity.
+    if (toIdentity !== fromIdentity) {
+      deps.openPanes.value = deps.openPanes.value.filter((p) => p.identity !== toIdentity);
+    }
     // The mounted pane keeps its instance — its v-for key is the record id, not
     // the name — and its TerminalView re-points itself off the target change,
     // which the session and identity rewrite below is.

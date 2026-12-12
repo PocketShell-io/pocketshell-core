@@ -133,14 +133,15 @@ describe('the aplexer client-exit re-join', () => {
     expect(internals.shellAttachedAt).not.toBeNull();
   });
 
-  // The aplexer rename tears its attach viewer down, and the one-tick adopt
-  // has already rewritten the target's name when the exit arrives: the owner
+  // A rename moves only the label: the adopt rewrites the target's name in
+  // one tick without an open(), so when the client later drops the owner
   // string computed at attach time no longer compares equal, but NO open()
   // has run — same generation. That shape is a rename under the pane, not a
   // pane that moved, and it must re-join like any other client death; the
-  // owner-only guard was what turned a rename into a permanent black pane
-  // (diagnosed 2026-12-01 from the desktop log: re-keyed record, dead PTY,
-  // 41 s of silent black until the next tab switch).
+  // owner-only guard left such a pane stranded on the dead client until the
+  // user switched tabs away and back (the 2026-12-01 black-after-rename
+  // report; the unmounted-pane drop in adoptRenamedSession was the other,
+  // larger half of it).
   it('re-joins a rename that moved the label under the pane (stale owner, same generation)', async () => {
     const name = { value: 'main' };
     const { internals, writes } = makePane('aplexer', { targetSession: name });

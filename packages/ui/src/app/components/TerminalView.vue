@@ -917,12 +917,12 @@ watch(
 // immutable UUID (sessionIdentity.ts), so adoptRenamedSession's one-tick
 // rewrite moves `sessionName` while the key — and every pane match — stays
 // exactly where it was. Watching only the key made a rename the one target
-// change no watcher saw: the pane sat on its client through the rename, and
-// when the far end tore that viewer down (the aplexer rename does) nothing
-// was awake to re-join — a black pane until the next tab switch. The name is
-// watched beside the key so a rename re-points like any other target move;
-// against a live pool record that is a free same-PTY re-point, and against a
-// dead one it is the fresh join that repaints on its own.
+// change no watcher saw: the pane sat on its client through the rename and
+// never asked the pool for the renamed session's PTY. The name is watched
+// beside the key so a rename re-points like any other target move; against a
+// live pool record that is a free same-PTY re-point — no wipe, no repaint —
+// and if the client has genuinely died meanwhile, it is the fresh join that
+// repaints on its own.
 watch(
   () => [props.sessionKey, targetSession.value],
   () => {
