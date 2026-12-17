@@ -171,6 +171,21 @@
  *     rule 1/1a refuse it so the strongest geometry still only glues
  *     vouched content: rule 1b and rule 2 decide it under the opportunity
  *     character and the fit guard, like every other cut in this file.
+ *   - the fifteenth report is the eleventh's cut come back on a PATH: the
+ *     Claude Code transcript underlines its file paths at rest and its
+ *     wrapper severed one right BEFORE a segment at the transcript's inset
+ *     width — `…b8f2f56c-8951-4ca9-8ecc-8768f5a81229` /
+ *     `/scratchpad/example/event-art-0.png` — so rule 1's full-margin
+ *     evidence is missing and the tail ends at no opportunity character,
+ *     while rule 1a's path half refused every head starting with `/` on the
+ *     grounds that `…` plus `/x` is two paths. That refusal read the first
+ *     fragment as finished — and the pane itself said otherwise. A refused
+ *     join leaves the fragments independent links, which a hover underlines
+ *     one at a time; the report's pane showed BOTH rows underlined at once,
+ *     at rest, which is the CLI's own SGR marking of its link text on both
+ *     sides of the cut. That marking is evidence no prose line carries
+ *     ({@link RowRead}), and rule 1a's path half admits the `/`-headed
+ *     continuation for it alone.
  *
  * Both rules are deliberately narrow, for the reason terminalPaths.ts's header
  * gives: joining two rows that were never one line can only invent a path that
@@ -432,6 +447,22 @@ interface RowRead {
   lastCol: number;
   /** Cells in the row — which, in xterm, is the terminal's column count. */
   width: number;
+  /**
+   * Whether the cell at `lastCol` — the row's last content cell — carries the
+   * underline attribute: the TAIL's half of a CLI's own at-rest marking of a
+   * cut ({@link joinedRowSkip}, the fifteenth report's admission). The
+   * fifteenth report's transcript underlines its file paths as they are
+   * printed, so the fragment a wrapper severed carries the attribute through
+   * its last cell — a presentation no prose line gives its text.
+   */
+  tailUnderlined: boolean;
+  /**
+   * Whether the row's FIRST content cell — the head a continuation rule would
+   * glue on — carries the underline attribute: the HEAD's half of the same
+   * marking. Leading spaces are skipped reading it, so the flag answers for
+   * the content, not for the renderer's indent or gutter.
+   */
+  headUnderlined: boolean;
 }
 
 /**
@@ -448,6 +479,8 @@ function readRow(buf: IBuffer, y: number, scratch: IBufferCell): RowRead | null 
   if (!line) return null;
   const parts: string[] = [];
   let lastCol = -1;
+  let tailUnderlined = false;
+  let headUnderlined = false;
   for (let x = 0; x < line.length; x++) {
     const cell = line.getCell(x, scratch);
     if (!cell || cell.getWidth() === 0) continue;
@@ -458,8 +491,10 @@ function readRow(buf: IBuffer, y: number, scratch: IBufferCell): RowRead | null 
     }
     parts.push(content);
     lastCol = x;
+    tailUnderlined = cellUnderline(cell);
+    if (!headUnderlined) headUnderlined = tailUnderlined;
   }
-  return { text: parts.join(''), lastCol, width: line.length };
+  return { text: parts.join(''), lastCol, width: line.length, tailUnderlined, headUnderlined };
 }
 
 /**
@@ -715,7 +750,9 @@ function joinedRowSkip(prev: RowRead, next: RowRead, wrapWidth: number): number 
     //     the head check is what refuses it — `and` had room.
     //   - the continuation starts with what a cut leaves. For a path the head
     //     must NOT start with `/` — `…` plus `/x` is two paths, and the
-    //     second one is whole already. A web tail is the opposite shape: the
+    //     second one is whole already (one report-driven exception: the
+    //     underlined cut admitted by the carve-out below). A web tail is the
+    //     opposite shape: the
     //     eleventh report's transcript cut its commit addresses right before
     //     a segment (`https://github.com` / `/AI-Shipping-Labs/…`) and
     //     mid-segment at its inset rows, so the head must be the URL's OWN
@@ -737,19 +774,35 @@ function joinedRowSkip(prev: RowRead, next: RowRead, wrapWidth: number): number 
     //     the cost of a true cut that happens to leave a dotted fragment
     //     (`…url.t` + `xt`) — the same trade rule 1b's opportunity
     //     characters make.
+    //   - one carve-out on the path half, the fifteenth report: a head
+    //     starting with `/` is admitted when the CLI's own at-rest underline
+    //     marks BOTH sides of the cut. The Claude Code transcript underlines
+    //     its file paths as it prints them, and its wrapper severed one right
+    //     before a segment (`…b8f2f56c-…-8768f5a81229` /
+    //     `/scratchpad/example/event-art-0.png`) — the refusal above read the
+    //     first fragment as a finished path with the next line's path
+    //     following it, but the pane said otherwise: with the join refused
+    //     the fragments are independent links a hover underlines one at a
+    //     time, so the both-rows-at-rest underline is the CLI presenting the
+    //     two fragments as ONE link's text — evidence no prose line carries
+    //     ({@link RowRead}). Both halves are demanded: a marked tail under a
+    //     plain head, or the reverse, is still a finished fragment and a
+    //     separate line.
     const left = prev.width - 1 - prev.lastCol;
     const continuesUrl =
       head.startsWith('/') ||
       head.includes('/') ||
       HEX_FRAGMENT.test(head) ||
       SLUG_FRAGMENT.test(head);
+    const cutUnderlined = prev.tailUnderlined && next.headUnderlined;
+    const pathHeadAdmitted = !head.startsWith('/') || cutUnderlined;
     if (
       head !== '' &&
       left <= WRAP_SHORTFALL &&
       head.length > left &&
       !schemelessCut &&
       !(webSchemeTail ? HAS_EXTENSION.test(webPathOf(tail)) : HAS_EXTENSION.test(tail)) &&
-      (webSchemeTail ? continuesUrl : !head.startsWith('/'))
+      (webSchemeTail ? continuesUrl : pathHeadAdmitted)
     ) {
       return indent;
     }
