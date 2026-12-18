@@ -54,7 +54,6 @@ import { useAgentsStore } from '../stores/agents';
 import { useConnectionStore } from '../stores/connection';
 import { useSettingsStore } from '../stores/settings';
 import { displayPath, useProjectsStore } from '../stores/projects';
-import { useCompact } from '../usePhoneSheet';
 import {
   buildLaunchCommand,
   kindLabel,
@@ -103,8 +102,6 @@ const agents = useAgentsStore();
 const connection = useConnectionStore();
 const projects = useProjectsStore();
 const settings = useSettingsStore();
-/** Compact (a phone): the name field keeps the 48px hit minimum. */
-const compact = useCompact();
 
 /** Shell or agent — the phone's first control, and its default (Agent). */
 const wantsAgent = ref(true);
@@ -295,7 +292,7 @@ function onConfirm(): void {
 
 <template>
   <OverlayPanel title="New session" size="sm" @close="emit('close')">
-    <div class="launch" :class="{ compact }">
+    <div class="launch">
       <p class="where muted">
         in
         <code :title="folderPath ?? ''">{{
@@ -469,12 +466,14 @@ function onConfirm(): void {
   color: var(--fg-secondary);
 }
 
-/* The session name. Same frame as the session panel's `.text-input`; on a
-   phone the 48px hit minimum outranks the control height. */
+/* The session name. Same frame as the session panel's `.text-input`, and
+   `--hit-min` for the touch target the way every control reads it: 0 for a
+   mouse (this rule then changes nothing), 48px for a finger. */
 .name-input {
   flex: 1;
   min-width: 0;
   height: var(--control-h);
+  min-height: max(var(--control-h), var(--hit-min));
   padding: 0 var(--sp-2);
   background: var(--surface-2);
   /* WCAG 1.4.11: --border is 1.49:1 and cannot be a control's sole boundary. */
@@ -483,9 +482,6 @@ function onConfirm(): void {
   color: var(--fg);
   font-family: var(--font-mono);
   font-size: var(--fs-300);
-}
-.launch.compact .name-input {
-  min-height: var(--hit-min);
 }
 .name-input::placeholder {
   color: var(--fg-muted);
