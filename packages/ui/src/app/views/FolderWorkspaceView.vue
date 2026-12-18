@@ -165,6 +165,9 @@ const folderPath = computed(() => {
   return path === UNTRACKED_PATH ? null : path;
 });
 
+/** The folder's session rows: the names a new session here must not land on. */
+const folderSessions = computed(() => (folder.value?.rows ?? []).map((row) => row.session));
+
 /**
  * The tab model — the bar, the panes behind the session tabs, the identities
  * that key them, selection, and the Files tabs — moved whole, comments and
@@ -438,6 +441,7 @@ const { launching, createError, openLaunchDialog, cancelPendingLaunch, createSes
     getActiveTab: () => activeTab.value,
     sessionMeta,
     folderPath,
+    folderSessions,
     selected,
     persist,
     goToTab,
@@ -976,6 +980,7 @@ const filesRef = ref<{ focus?: () => void } | null>(null);
       v-if="launching"
       :folder-path="folderPath"
       :folder-label="folder?.label ?? folderKey"
+      :sessions="folderSessions"
       @confirm="createSession"
       @close="launching = false"
     />

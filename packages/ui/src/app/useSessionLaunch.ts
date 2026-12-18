@@ -3,9 +3,13 @@ import { useRoute } from 'vue-router';
 import type { Box } from '@pocketshell/core/shared/popupPlacement';
 import {
   buildLaunchCommand,
+  createdSessionName,
   kindLabel,
   launchBlocker,
+  listingHoldsSessionName,
+  nextFreeSessionName,
   type LaunchChoice,
+  type SessionSummary,
 } from '@pocketshell/core';
 import { errorMessage } from '@pocketshell/core/shared/errors';
 import { sessionIdentityKey } from './sessionIdentity';
@@ -36,6 +40,8 @@ export interface SessionLaunchDeps {
   sessionMeta: ComputedRef<Map<string, SessionMetaValue>>;
   /** The folder's real path, or null for an untracked session's pseudo-folder. */
   folderPath: ComputedRef<string | null>;
+  /** The folder's session rows: the names a new session here must not land on. */
+  folderSessions: ComputedRef<SessionSummary[]>;
   selected: Ref<string | null>;
   persist: () => void;
   /** The one selection path, so a created tab arrives like a click. */
@@ -61,7 +67,7 @@ export function useSessionLaunch(deps: SessionLaunchDeps): {
   createError: Ref<string | null>;
   openLaunchDialog: () => void;
   cancelPendingLaunch: () => void;
-  createSession: (choice: LaunchChoice | null) => Promise<void>;
+  createSession: (choice: LaunchChoice | null, name?: string | null) => Promise<void>;
 } {
   const route = useRoute();
   let uncertainReadPending = false;
@@ -316,8 +322,23 @@ export function useSessionLaunch(deps: SessionLaunchDeps): {
    * A refusal is always a sentence in `createError`, which renders directly under
    * the tab strip. "Nothing happened" is not an outcome this function is allowed
    * to have.
+   *
+   * ## The name, and the one retry
+   *
+   * [name] is what the dialog's field showed: the folder's own name moved past
+   * the ones this folder's sessions hold, or whatever the user typed over it.
+   * With none, the host derives it. Either way `unique` applies.
+   *
+   * A host that still answers with an already-open session is not a refusal
+   * yet. The name was taken between the proposal and the create, or the
+   * platform could not see it when it walked (Android's walk reads the aplexer
+   * listing; a platform that asks only tmux cannot). "New session" can only
+   * mean a new one, so the walk moves on ONCE, from what this folder holds
+   * right now, and asks again. That is the same move the platform makes when
+   * it can see the name, made here for when it cannot — and it is what turns
+   * the phone's "already open in this folder" dead end into a second tab.
    */
-  async function createSession(choice: LaunchChoice | null): Promise<void> {
+  async function createSession(choice: LaunchChoice | null, name?: string | null): Promise<void> {
     if (uncertainReadPending) return;
     deps.addAnchor.value = null;
     launching.value = false;
@@ -351,9 +372,21 @@ export function useSessionLaunch(deps: SessionLaunchDeps): {
     const before = new Set(
       deps.tabs.value.filter((tab) => tab.kind === 'session').map((tab) => tab.session),
     );
+    let requested = name?.trim() || undefined;
     let result;
     try {
-      result = await deps.projects.start(connectionId, path, undefined, 'unique');
+      result = await deps.projects.start(connectionId, path, requested, 'unique');
+      if (result.ok && result.reused && result.sessionName) {
+        // Filed by the name the listing uses, so a platform that answers with
+        // the CLI's `workspace:tag` walks the right stem.
+        const taken = createdSessionName({ name: result.sessionName, id: result.aplexerId ?? null });
+        const next = nextFreeSessionName(taken, (candidate) =>
+          candidate === taken || before.has(candidate) || listingHoldsSessionName(deps.folderSessions.value, candidate));
+        if (next) {
+          requested = next;
+          result = await deps.projects.start(connectionId, path, requested, 'unique');
+        }
+      }
     } catch (e) {
       createError.value = `Could not start a session here: ${errorMessage(e)}`;
       return;

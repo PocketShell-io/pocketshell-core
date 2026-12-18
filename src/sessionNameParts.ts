@@ -9,6 +9,7 @@
  * would let the two copies drift silently, so it lives here and
  * `sessionName.ts` re-exports it for its existing callers.
  */
+import type { SessionSummary } from './types';
 
 /**
  * The character rules of `sanitisePart` WITHOUT the edge trim: `.` and `:`
@@ -156,6 +157,62 @@ export function resolveSessionName(
     if (/[A-Za-z0-9]/.test(custom)) return custom;
   }
   return sessionBaseName(startDirectory, homeDirectory) || 'shell';
+}
+
+// ---------------------------------------------------------------------------
+// The free-name walk
+// ---------------------------------------------------------------------------
+/**
+ * Ceiling on the `<base>`, `<base>-2`, `<base>-3`… walk in
+ * {@link sessionNameCandidates}. Ported verbatim from
+ * `FREE_SESSION_NAME_MAX_SUFFIX` (FolderListGateway.kt:2233): a folder with
+ * 200 live sessions is not a real state; the bound only stops a pathological
+ * host from spinning the remote shell forever.
+ */
+export const FREE_SESSION_NAME_MAX_SUFFIX = 200;
+
+/**
+ * Every name the free-name walk visits for [base], in order: `base`, then
+ * `base-2`, `base-3`… up to {@link FREE_SESSION_NAME_MAX_SUFFIX}.
+ *
+ * This is the walk `freeSessionNameCommand` runs remotely in one exec. A
+ * caller that has to skip names that remote walk cannot see (an aplexer tag
+ * is invisible to `tmux has-session`) walks these itself.
+ */
+export function sessionNameCandidates(base: string): string[] {
+  return [base, ...Array.from({ length: FREE_SESSION_NAME_MAX_SUFFIX - 1 }, (_, index) => `${base}-${index + 2}`)];
+}
+
+/**
+ * The first name in [base]'s walk that [isTaken] does not hold, or null when
+ * every candidate is taken.
+ */
+export function nextFreeSessionName(base: string, isTaken: (candidate: string) => boolean): string | null {
+  return sessionNameCandidates(base).find((candidate) => !isTaken(candidate)) ?? null;
+}
+
+/**
+ * Does a session listing hold [candidate] for a create in [folder]?
+ *
+ * `pocketshell sessions create` is attach-or-create on the pair
+ * `workspace + tag`, so this answers exactly the question that command asks.
+ * An aplexer row is named by its tag and a tag is namespaced per workspace,
+ * so it blocks only a create in its own folder: `git-bots-management` under
+ * `other/` is not the pair a create in `bots-management/` would land on. A
+ * tmux row has one host-wide name and blocks everywhere. A null [folder] (a
+ * caller that has already narrowed the rows to one folder) lets any tag match.
+ */
+export function listingHoldsSessionName(
+  rows: ReadonlyArray<Pick<SessionSummary, 'name' | 'tag' | 'path' | 'workspace'>>,
+  candidate: string,
+  folder?: string | null,
+): boolean {
+  return rows.some((row) => {
+    if (row.tag) {
+      return row.tag === candidate && (folder == null || row.path === folder || row.workspace === folder);
+    }
+    return row.name === candidate;
+  });
 }
 
 // ---------------------------------------------------------------------------

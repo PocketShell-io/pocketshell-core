@@ -244,12 +244,14 @@ function cancelNameEdit(): void {
   <!-- Step two, INSTEAD of step one rather than on top of it. See `agentStep`.
        It is handed the PREDICTED folder, which is what lets it be answered
        before anything is created; `commit` re-points the choice at the folder
-       the host actually resolved before parking it. -->
+       the host actually resolved before parking it. No name field: the name
+       was fixed on the preview one step back, and `commit` sends that one. -->
   <LaunchSessionDialog
     v-if="agentStep"
     :folder-path="targetFolder"
     :folder-label="derivedName || 'this folder'"
-    @confirm="commit"
+    :name-field="false"
+    @confirm="(choice) => commit(choice)"
     @close="closeAgentStep"
   />
 

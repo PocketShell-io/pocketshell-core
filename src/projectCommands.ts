@@ -15,17 +15,10 @@
  */
 
 import { shellQuote, shellQuoteRemotePath } from './shellQuote';
+import { FREE_SESSION_NAME_MAX_SUFFIX } from './sessionNameParts';
 import type { ReposCloneOptions } from './transport';
 
 export type { ReposCloneOptions };
-
-/**
- * Ceiling on the `-2`/`-3`… walk in {@link freeSessionNameCommand}. Ported
- * verbatim from `FREE_SESSION_NAME_MAX_SUFFIX` (FolderListGateway.kt:2233):
- * a folder with 200 live sessions is not a real state; the bound only stops a
- * pathological host from spinning the remote shell forever.
- */
-export const FREE_SESSION_NAME_MAX_SUFFIX = 200;
 
 /**
  * Resolve a remote path to its canonical absolute form (`cd … && pwd -P`).

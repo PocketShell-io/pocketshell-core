@@ -31,14 +31,22 @@
 // Ported: the Shell|Agent segmented control, the agent segmented control, the
 // skip-permissions row (default ON, hidden for opencode), and the profile
 // picker (shown only when the host lists a real choice). Diverged:
-//   - no name / start-folder fields — the workspace already fixes both, and
-//     the name is derived host-side;
+//   - the session name is a field of its own, prefilled with the name the
+//     create will ask for. It used to be derived host-side with no way to
+//     touch it, and on a phone — where this dialog is the only create path —
+//     a session could not be named before it existed. The prefill is the
+//     folder's own name moved past any this folder's sessions already hold,
+//     so the usual case is still nothing to type;
+//   - no start-folder field — the workspace already fixes it;
 //   - The host engine catalog comes from `a engines --json`. A small static
 //     list appears only if that query fails; shell remains a separate choice.
 //   - the answers PERSIST (the phone resets every open) — see
 //     `AppSettings.agentLaunchDefaults`;
 //   - an empty or failed profile fetch says so in a line, where the phone
 //     shows nothing at all.
+//
+// `nameField` is false where an earlier step already named the session (the
+// session panel's dialog), so that flow is never asked twice.
 import { computed, onMounted, ref, watch } from 'vue';
 import AppIcon from '@ui/components/AppIcon.vue';
 import OverlayPanel from './OverlayPanel.vue';
@@ -46,34 +54,48 @@ import { useAgentsStore } from '../stores/agents';
 import { useConnectionStore } from '../stores/connection';
 import { useSettingsStore } from '../stores/settings';
 import { displayPath, useProjectsStore } from '../stores/projects';
+import { useCompact } from '../usePhoneSheet';
 import {
   buildLaunchCommand,
   kindLabel,
   kindUnavailableReason,
   launchableKindsFor,
   launchBlocker,
+  listingHoldsSessionName,
+  nextFreeSessionName,
+  normalisePart,
   profileFlagName,
   profilesFor,
+  sanitisePart,
   supportsProfiles,
   supportsSkipPermissions,
   type HostAgentSupport,
   type LaunchChoice,
   type LaunchableKind,
+  type SessionSummary,
 } from '@pocketshell/core';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   /** The folder the session starts in. Null when the folder has no host path. */
   folderPath: string | null;
   /** What to call it in the header. */
   folderLabel: string;
-}>();
+  /** This folder's session rows: the names a new session here must not land on. */
+  sessions?: SessionSummary[];
+  /**
+   * False when an earlier step already fixed the name, in which case `confirm`
+   * carries no name and the caller keeps its own.
+   */
+  nameField?: boolean;
+}>(), { sessions: () => [], nameField: true });
 
 const emit = defineEmits<{
   /**
    * Create a session here and launch this. `choice` is null for a plain shell,
-   * which creates a session and types nothing into it.
+   * which creates a session and types nothing into it. `name` is the session
+   * name to ask the host for, or null when this dialog has no name field.
    */
-  confirm: [choice: LaunchChoice | null];
+  confirm: [choice: LaunchChoice | null, name: string | null];
   close: [];
 }>();
 
@@ -81,6 +103,8 @@ const agents = useAgentsStore();
 const connection = useConnectionStore();
 const projects = useProjectsStore();
 const settings = useSettingsStore();
+/** Compact (a phone): the name field keeps the 48px hit minimum. */
+const compact = useCompact();
 
 /** Shell or agent — the phone's first control, and its default (Agent). */
 const wantsAgent = ref(true);
@@ -161,6 +185,72 @@ const blocker = computed(() =>
 /** The literal line that will be typed, shown so it is never a mystery. */
 const preview = computed(() => (choice.value ? buildLaunchCommand(choice.value) : null));
 
+// ---- the session name ------------------------------------------------------
+//
+// The field shows the name the create will ask for and lets the user change
+// it. What it starts from is the HOST's derivation for this folder (the same
+// `deriveName` the session panel previews with, so an aplexer host's `main`
+// and a tmux host's folder-derived name are both right), moved along the
+// `-2`, `-3`… walk past every name one of this folder's sessions holds. So
+// the folder whose default session is already open proposes `foo-2` instead of
+// proposing a name the host would hand straight back.
+
+/** The name the host derives for this folder, before any suffix. */
+const derivedName = ref('');
+/** What the user typed, once they type; null until then, so the prefill can still move. */
+const nameDraft = ref<string | null>(null);
+
+function taken(candidate: string): boolean {
+  return listingHoldsSessionName(props.sessions, candidate);
+}
+
+/** The name the create will ask for. */
+const proposedName = computed(
+  () => nameDraft.value ?? nextFreeSessionName(derivedName.value, taken) ?? derivedName.value,
+);
+
+/** Said when the typed name is one this folder already holds. */
+const takenHint = computed(() => {
+  const typed = nameDraft.value;
+  if (!typed || !taken(typed)) return null;
+  const next = nextFreeSessionName(typed, taken);
+  return next && next !== typed
+    ? `“${typed}” is already open in this folder, so the new session will be “${next}”.`
+    : `“${typed}” is already open in this folder.`;
+});
+
+// A later derivation always wins: the folder or the connection can change
+// while an earlier `deriveName` is still in flight.
+let derivation = 0;
+watch(
+  () => [props.folderPath, connection.connectionId] as const,
+  async ([folder, id]) => {
+    const current = ++derivation;
+    derivedName.value = '';
+    if (!folder || !id) return;
+    try {
+      const name = await projects.deriveName(id, folder);
+      if (current === derivation) derivedName.value = name;
+    } catch {
+      // Unresolved: the field stays empty and the create lets the host derive it.
+    }
+  },
+  { immediate: true },
+);
+
+/**
+ * Rewrite the characters a session name could not keep AS THE USER TYPES —
+ * and only those: `normalisePart`, not the full `sanitisePart`, because the
+ * edge trim cannot run per keystroke (a `-` typed at the end would be eaten
+ * on landing, the rename field's own lesson). The commit trims.
+ */
+function onNameInput(event: Event): void {
+  const field = event.target as HTMLInputElement;
+  const cleaned = normalisePart(field.value);
+  if (cleaned !== field.value) field.value = cleaned;
+  nameDraft.value = cleaned;
+}
+
 onMounted(() => {
   if (!connection.connectionId) return;
   void agents.loadProfiles(connection.connectionId);
@@ -196,19 +286,43 @@ function onConfirm(): void {
     skipPermissions: skipPermissions.value,
     profiles: { ...pickedProfile.value },
   };
-  emit('confirm', choice.value);
+  // A name that sanitises to nothing (blank, or only `-`) is no override: the
+  // create derives one instead of asking the host for ``.
+  const name = props.nameField ? sanitisePart(proposedName.value) || null : null;
+  emit('confirm', choice.value, name);
 }
 </script>
 
 <template>
   <OverlayPanel title="New session" size="sm" @close="emit('close')">
-    <div class="launch">
+    <div class="launch" :class="{ compact }">
       <p class="where muted">
         in
         <code :title="folderPath ?? ''">{{
           folderPath ? displayPath(folderPath, projects.home) : folderLabel
         }}</code>
       </p>
+
+      <!-- ---- the name ----
+           The name the create will ask for, editable. Prefilled with the
+           folder's own name moved past any this folder's sessions hold, so
+           the usual case is nothing to type. -->
+      <section v-if="nameField" class="field">
+        <span class="field-label">Session name</span>
+        <input
+          class="name-input"
+          type="text"
+          spellcheck="false"
+          autocomplete="off"
+          autocapitalize="off"
+          aria-label="Session name"
+          placeholder="derived from the folder"
+          :value="proposedName"
+          @input="onNameInput"
+          @keydown.enter.prevent="onConfirm"
+        />
+      </section>
+      <p v-if="takenHint" class="hint muted" data-testid="name-taken-hint">{{ takenHint }}</p>
 
       <!-- ---- shell or agent ---- -->
       <section class="field">
@@ -353,6 +467,33 @@ function onConfirm(): void {
   flex: 0 0 auto;
   min-width: 6.5rem;
   color: var(--fg-secondary);
+}
+
+/* The session name. Same frame as the session panel's `.text-input`; on a
+   phone the 48px hit minimum outranks the control height. */
+.name-input {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-h);
+  padding: 0 var(--sp-2);
+  background: var(--surface-2);
+  /* WCAG 1.4.11: --border is 1.49:1 and cannot be a control's sole boundary. */
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: var(--fs-300);
+}
+.launch.compact .name-input {
+  min-height: var(--hit-min);
+}
+.name-input::placeholder {
+  color: var(--fg-muted);
+  font-family: var(--font-ui);
+}
+.name-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 /* Same segmented register as NewSessionDialog's route selector. */

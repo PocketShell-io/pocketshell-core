@@ -31,6 +31,24 @@ export function sessionRowToSummary(row: SessionRow): SessionSummary {
 }
 
 /**
+ * The name the listing files a session the host just answered with — one it
+ * created, or one it handed back as already open.
+ *
+ * `sessions create` answers with the CLI's display name,
+ * `<workspace-basename>:<tag>`, while every listed row is named by its bare
+ * tag ({@link sessionRowToSummary}). A row filed optimistically under the
+ * display name is one no listing ever confirms: it sat on the bar as a
+ * duplicate of the real tab until its TTL, and the launch armed against it
+ * could not find the pane. A create that handed over no aplexer id, or a
+ * display name with no workspace prefix, has nothing to strip and comes back
+ * as is.
+ */
+export function createdSessionName(created: Pick<SessionRow, 'name' | 'id'>): string {
+  if (created.id === null) return created.name;
+  return created.name.slice(created.name.lastIndexOf(':') + 1);
+}
+
+/**
  * Find the listed row a shared-app attach request names. The aplexer id wins
  * outright (stable across renames); otherwise the workspace-qualified tag.
  */
